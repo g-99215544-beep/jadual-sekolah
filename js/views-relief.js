@@ -12,10 +12,15 @@ function reliefDay(date) {
   if (rec && rec.dayIdx !== null && rec.dayIdx !== undefined) return rec.dayIdx;
   return S().days.findIndex(d => d.dow === parseISO(date).getDay());
 }
-function absentAt(rec, tid, s) {
+/* Semua semakan ikut masa sebenar (minit), kerana setiap kumpulan ada jam sendiri.
+   a.slots = slot rujukan (st.slots) yang dipilih pengguna */
+const overlap = (a0, a1, b0, b1) => a0 < b1 && b0 < a1;
+function absentAt(rec, tid, from, to) {
   const a = rec.absents.find(x => x.tid === tid);
-  return !!a && (!a.slots || a.slots.includes(s));
+  return !!a && (!a.slots || a.slots.some(i => { const x = S().slots[i]; return x && overlap(from, to, toMin(x.start), toMin(x.end)); }));
 }
+function needSpan(st, card, s) { return cardSpan(st, { ...card, len: 1 }, s); }
+const needLabel = n => hhmm(n.from) + '-' + hhmm(n.to);
 
 function reliefNeeds(date) {
   const st = S(), rec = st.relief[date], d = reliefDay(date);
@@ -25,26 +30,27 @@ function reliefNeeds(date) {
   for (const x of list) {
     if (x.p.d !== d) continue;
     for (let k = 0; k < x.p.len; k++) {
-      const s = x.p.s + k;
-      const abs = x.c.teacherIds.filter(t => absentAt(rec, t, s));
+      const s = x.p.s + k, [from, to] = needSpan(st, x.c, s);
+      const abs = x.c.teacherIds.filter(t => absentAt(rec, t, from, to));
       if (!abs.length) continue;
       const key = x.c.id + '|' + s;
-      out.set(key, { key, card: x.c, s, absent: abs });
+      out.set(key, { key, card: x.c, s, from, to, absent: abs });
     }
   }
-  return [...out.values()].sort((a, b) => a.s - b.s);
+  return [...out.values()].sort((a, b) => a.from - b.from);
 }
 
 function reliefCandidates(date, need) {
   const st = S(), rec = st.relief[date], d = reliefDay(date);
   const month = date.slice(0, 7);
-  const { list } = placedList(st);
-  const busy = new Set(), teachDay = {};
+  const { cards, list } = placedList(st);
+  const busy = {}, teachDay = {};
+  const addBusy = (t, sp) => (busy[t] = busy[t] || []).push(sp);
   for (const x of list) {
     if (x.p.d !== d) continue;
     for (const t of x.c.teacherIds) {
       teachDay[t] = (teachDay[t] || 0) + x.p.len;
-      for (let k = 0; k < x.p.len; k++) busy.add(t + '|' + (x.p.s + k));
+      addBusy(t, cardSpan(st, x.c, x.p.s));
     }
   }
   const monthCount = {}, dayRelief = {};
@@ -54,13 +60,18 @@ function reliefCandidates(date, need) {
       if (dt.slice(0, 7) === month) monthCount[tid] = (monthCount[tid] || 0) + 1;
       if (dt === date && key !== need.key) {
         dayRelief[tid] = (dayRelief[tid] || 0) + 1;
-        busy.add(tid + '|' + key.split('|')[1]);
+        const [cid, s] = key.split('|'), c = cards.get(cid);
+        if (c) addBusy(tid, needSpan(st, c, Number(s)));
       }
     }
   }
   const max = st.reliefSettings.maxPerDay || 2;
-  return st.teachers.filter(t => !absentAt(rec, t.id, need.s) && !busy.has(t.id + '|' + need.s)
-    && !(t.unavailable || []).includes(d + '-' + need.s) && (dayRelief[t.id] || 0) < max)
+  const unav = t => (t.unavailable || []).some(k => {
+    const [ud, us] = k.split('-').map(Number), x = st.slots[us];
+    return ud === d && x && overlap(need.from, need.to, toMin(x.start), toMin(x.end));
+  });
+  return st.teachers.filter(t => !absentAt(rec, t.id, need.from, need.to) && (dayRelief[t.id] || 0) < max
+    && !(busy[t.id] || []).some(b => b && overlap(need.from, need.to, b[0], b[1])) && !unav(t))
     .map(t => {
       const knows = st.lessons.some(l => l.teacherIds.includes(t.id) && l.classIds.some(c => need.card.classIds.includes(c)));
       const same = t.subjects.includes(need.card.subjectId);
@@ -75,7 +86,7 @@ function reliefText(date) {
   lines.push('Guru tidak hadir: ' + rec.absents.map(a => `${teacher(a.tid)?.short}${a.reason ? ' (' + a.reason + ')' : ''}`).join(', '), '');
   reliefNeeds(date).forEach((n, i) => {
     const tid = rec.assign[n.key];
-    lines.push(`${i + 1}) Waktu ${n.s + 1} (${slotLabel(n.s)}) | ${classNames(n.card.classIds)} | ${subj(n.card.subjectId)?.code} | Ganti: *${tid ? teacher(tid)?.short : 'BELUM'}* (asal: ${n.absent.map(t => teacher(t)?.short).join(', ')})`);
+    lines.push(`${i + 1}) ${needLabel(n)} | ${classNames(n.card.classIds)} | ${subj(n.card.subjectId)?.code} | Ganti: *${tid ? teacher(tid)?.short : 'BELUM'}* (asal: ${n.absent.map(t => teacher(t)?.short).join(', ')})`);
   });
   if (rec.note) lines.push('', rec.note);
   lines.push('', 'Terima kasih.');
@@ -104,7 +115,7 @@ VIEWS.relief = () => {
         const cur = rec.assign[n.key];
         const opts = cands.map(c => `<option value="${c.t.id}" ${c.t.id === cur ? 'selected' : ''}>${esc(c.t.short)} · relief bulan ini ${c.month} · ajar ${c.teach}${c.knows ? ' · kenal kelas' : ''}${c.same ? ' · opsyen sama' : ''}</option>`).join('');
         const extra = cur && !cands.some(c => c.t.id === cur) ? `<option value="${cur}" selected>${esc(teacher(cur)?.short)} (bertindih!)</option>` : '';
-        return `<tr><td>${n.s + 1} · ${slotLabel(n.s)}</td><td>${esc(classNames(n.card.classIds))}</td><td>${esc(subj(n.card.subjectId)?.code)}</td>
+        return `<tr><td>${needLabel(n)}</td><td>${esc(classNames(n.card.classIds))}</td><td>${esc(subj(n.card.subjectId)?.code)}</td>
           <td>${esc(n.absent.map(t => teacher(t)?.short).join(', '))}</td>
           <td><select data-chg="relAssign" data-k="${n.key}"><option value="">– pilih –</option>${extra}${opts}</select></td></tr>`;
       }).join('') || '<tr><td colspan="5" class="muted">Tiada waktu mengajar untuk guru tidak hadir pada hari ini.</td></tr>'}</table>
@@ -169,11 +180,11 @@ ACTS.relWA = () => {
 };
 ACTS.relPrint = () => {
   const st = S(), rec = reliefRec(RELIEF_DATE);
-  const rows = reliefNeeds(RELIEF_DATE).map(n => `<tr><td>${n.s + 1}</td><td>${slotLabel(n.s)}</td><td>${esc(classNames(n.card.classIds))}</td><td>${esc(subj(n.card.subjectId)?.code)}</td>
+  const rows = reliefNeeds(RELIEF_DATE).map(n => `<tr><td>${needLabel(n)}</td><td>${esc(classNames(n.card.classIds))}</td><td>${esc(subj(n.card.subjectId)?.code)}</td>
     <td>${esc(n.absent.map(t => teacher(t)?.short).join(', '))}</td><td><b>${esc(teacher(rec.assign[n.key])?.name || '')}</b></td><td style="width:90px"></td></tr>`).join('');
   printPages(`<div class="page"><h2>Jadual Guru Ganti (Relief)</h2><div>${esc(st.school.name)} · ${dateLabel(RELIEF_DATE)}</div>
     <p>Guru tidak hadir: ${rec.absents.map(a => esc(teacher(a.tid)?.name) + (a.reason ? ' (' + esc(a.reason) + ')' : '')).join('; ')}</p>
-    <table class="t"><tr><th>Waktu</th><th>Masa</th><th>Kelas</th><th>Subjek</th><th>Guru asal</th><th>Guru ganti</th><th>Tandatangan</th></tr>${rows}</table>
+    <table class="t"><tr><th>Masa</th><th>Kelas</th><th>Subjek</th><th>Guru asal</th><th>Guru ganti</th><th>Tandatangan</th></tr>${rows}</table>
     ${rec.note ? `<p>${esc(rec.note)}</p>` : ''}</div>`);
 };
 ACTS.relCSV = () => {

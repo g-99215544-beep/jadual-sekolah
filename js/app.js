@@ -39,7 +39,7 @@ document.addEventListener('dragstart', ev => {
   if (!c) return;
   TT.sel = c.dataset.card;
   ev.dataTransfer.setData('text/plain', c.dataset.card);
-  const tg = moveTargets(S(), TT.sel);
+  const tg = moveTargets(S(), TT.sel, TT.mode);
   $$('td.cell[data-d]').forEach(td => { const k = tg[td.dataset.d + '-' + td.dataset.s]; if (k) td.classList.add('tgt-' + k); });
 });
 document.addEventListener('dragover', ev => { if (ev.target.closest && ev.target.closest('td.cell[data-d]')) ev.preventDefault(); });
@@ -48,7 +48,7 @@ document.addEventListener('drop', ev => {
   if (!td) return;
   ev.preventDefault();
   TT.sel = ev.dataTransfer.getData('text/plain') || TT.sel;
-  ttMoveTo(Number(td.dataset.d), Number(td.dataset.s));
+  ACTS.ttCell(td);
 });
 document.addEventListener('dragend', () => { if (TT.sel) { TT.sel = null; App.render(); } });
 

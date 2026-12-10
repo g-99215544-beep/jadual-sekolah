@@ -18,30 +18,18 @@ function cardHtml(x, kind, clash, note) {
     <div class="s">${esc(sb.code)}${x.p.locked ? ' <span class="lockico">🔒</span>' : ''}</div><div class="x">${esc(other)}</div>${note ? `<div class="note">${esc(note)}</div>` : ''}</div>`;
 }
 
-/* Karakter 15 min: slot KAR = 15 min terakhir; subjek sebelumnya dipanjangkan 15 min (45 min) */
-function minus15(t) { const [h, m] = t.split(':').map(Number); return hhmm(h * 60 + m - 15); }
-function karNotes(st, list) {
-  const karAt = new Set();
-  list.forEach(x => { if (x.c.subjectId === 'KAR') x.c.classIds.forEach(cid => karAt.add(cid + '|' + x.p.d + '|' + x.p.s)); });
-  return x => {
-    const sl = st.slots;
-    if (x.c.subjectId === 'KAR') return `${minus15(sl[x.p.s].end)}–${sl[x.p.s].end} (15 min)`;
-    const nx = x.p.s + x.p.len;
-    if (sl[nx] && x.c.classIds.some(cid => karAt.has(cid + '|' + x.p.d + '|' + nx))) return `${sl[x.p.s].start}–${minus15(sl[nx].end)} (${x.p.len * 30 + 15} min)`;
-    return '';
-  };
-}
-
-function moveTargets(st, cardId) {
+/* Kedudukan paparan: kelas = slot kumpulan sendiri; guru = slot rujukan (ikut masa) */
+const dispS = (st, kind, c, s) => (kind === 'teacher' ? stdSlotOf(st, c, s) : s);
+function moveTargets(st, cardId, kind) {
   const g = new Grid(st);
   const pl = { ...st.placements };
   delete pl[cardId];
   g.loadAll(pl);
   const card = g.cardById.get(cardId), out = {};
   if (!card) return out;
-  for (let d = 0; d < g.nd; d++) for (let s = 0; s < g.ns; s++) {
+  for (let d = 0; d < g.nd; d++) for (let s = 0; s < g.maxS; s++) {
     const conf = g.check(card, d, s);
-    if (conf) out[d + '-' + s] = conf.length ? 'bad' : 'ok';
+    if (conf) out[d + '-' + dispS(st, kind, card, s)] = conf.length ? 'bad' : 'ok';
   }
   return out;
 }
@@ -52,18 +40,25 @@ function entityGrid(kind, id, interactive, vertical) {
   const mine = list.filter(x => (kind === 'class' ? x.c.classIds : x.c.teacherIds).includes(id));
   const start = {}, cover = {};
   mine.forEach(x => {
-    (start[x.p.d + '-' + x.p.s] = start[x.p.d + '-' + x.p.s] || []).push(x);
-    for (let k = 1; k < x.p.len; k++) cover[x.p.d + '-' + (x.p.s + k)] = true;
+    const s0 = dispS(st, kind, x.c, x.p.s);
+    (start[x.p.d + '-' + s0] = start[x.p.d + '-' + s0] || []).push(x);
+    for (let k = 1; k < x.p.len; k++) cover[x.p.d + '-' + (s0 + k)] = true;
   });
   const g = kind === 'class' ? group(klass(id)?.groupId) : null;
+  const slots = g ? groupSlots(st, g.id) : st.slots;
   const clash = interactive ? clashIds(st) : new Set();
-  const tg = interactive && TT.sel ? moveTargets(st, TT.sel) : {};
-  const noteOf = karNotes(st, list);
+  const tg = interactive && TT.sel ? moveTargets(st, TT.sel, kind) : {};
+  // Paparan guru: tunjuk masa sebenar jika kad ikut jam kumpulan lain (contoh Tahun 1)
+  const noteOf = x => {
+    if (kind === 'class') return x.c.subjectId === 'KAR' ? '15 min' : '';
+    const real = cardTimeLabel(st, x.c, x.p.s), s0 = dispS(st, kind, x.c, x.p.s);
+    return real === st.slots[s0].start + '-' + st.slots[s0 + x.p.len - 1].end ? '' : real;
+  };
   // Kira petak setiap hari dahulu, kemudian lukis mendatar (desktop) atau menegak (telefon)
   const cell = st.days.map((_, d) => {
     const valid = g ? new Set(groupDaySlots(st, g.id, d)) : null;
     const last = g ? Math.max(...groupDaySlots(st, g.id, d), -1) : 0;
-    return st.slots.map((__, s) => {
+    return slots.map((__, s) => {
       const key = d + '-' + s;
       const t = tg[key] ? ' tgt-' + tg[key] : '';
       const at = `data-d="${d}" data-s="${s}" data-act="ttCell"`;
@@ -80,10 +75,10 @@ function entityGrid(kind, id, interactive, vertical) {
   const time = (x, i) => `${i + 1}<br><span class="muted" style="font-weight:400">${x.start}</span>`;
   if (vertical) {
     const head = `<tr><th class="day"></th>${st.days.map(day => `<th>${esc(day.name.slice(0, 3))}</th>`).join('')}</tr>`;
-    const rows = st.slots.map((x, s) => `<tr><th class="day">${time(x, s)}</th>${st.days.map((_, d) => cell[d][s] ? cell[d][s].html('rowspan') : '').join('')}</tr>`).join('');
+    const rows = slots.map((x, s) => `<tr><th class="day">${time(x, s)}</th>${st.days.map((_, d) => cell[d][s] ? cell[d][s].html('rowspan') : '').join('')}</tr>`).join('');
     return `<table class="tt vert">${head}${rows}</table>`;
   }
-  const head = `<tr><th class="day"></th>${st.slots.map((x, i) => `<th>${time(x, i)}</th>`).join('')}</tr>`;
+  const head = `<tr><th class="day"></th>${slots.map((x, i) => `<th>${time(x, i)}</th>`).join('')}</tr>`;
   const rows = st.days.map((day, d) => `<tr><th class="day">${esc(day.name)}</th>${cell[d].map(c => (c ? c.html('colspan') : '')).join('')}</tr>`).join('');
   return `<table class="tt">${head}${rows}</table>`;
 }
@@ -100,7 +95,8 @@ function masterGrid(kind) {
     const at = {};
     list.forEach(x => {
       if (!(kind === 'teacher' ? x.c.teacherIds : x.c.classIds).includes(e.id)) return;
-      for (let k = 0; k < x.p.len; k++) at[x.p.d + '-' + (x.p.s + k)] = x;
+      const s0 = dispS(st, kind, x.c, x.p.s);
+      for (let k = 0; k < x.p.len; k++) at[x.p.d + '-' + (s0 + k)] = x;
     });
     const cells = st.days.map((_, d) => st.slots.map((__, s) => {
       const x = at[d + '-' + s];
@@ -172,7 +168,10 @@ ACTS.ttSel = el => { TT.sel = TT.sel === el.dataset.card ? null : el.dataset.car
 ACTS.ttDesel = () => { TT.sel = null; App.render(); };
 ACTS.ttLock = () => Store.commit(st => { const p = st.placements[TT.sel]; if (p) p.locked = !p.locked; });
 ACTS.ttUnplace = () => { const id = TT.sel; TT.sel = null; Store.commit(st => { delete st.placements[id]; }); };
-ACTS.ttCell = el => ttMoveTo(Number(el.dataset.d), Number(el.dataset.s));
+ACTS.ttCell = el => {
+  const s = Number(el.dataset.s), card = TT.sel && lessonCards(S()).find(c => c.id === TT.sel);
+  ttMoveTo(Number(el.dataset.d), TT.mode === 'teacher' && card ? cardSlotFromStd(S(), card, s) : s);
+};
 
 function ttMoveTo(d, s) {
   const id = TT.sel;

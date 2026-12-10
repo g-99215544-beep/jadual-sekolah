@@ -1,66 +1,84 @@
 'use strict';
-/* Grid occupancy + penjana jadual (tamak + ejection/tabu) */
+/* Grid occupancy + penjana jadual (tamak + ejection/tabu).
+   Kelas: ikut indeks slot kumpulan sendiri. Guru: ikut masa sebenar (minit), kerana
+   setiap kumpulan boleh ada jam berbeza (contoh Tahun 1 rehat 9.25, tahun lain 10.10). */
 const CORE_SUBJECTS = new Set(['BM', 'BI', 'MT']);
 
 class Grid {
   constructor(st) {
     this.st = st;
     this.nd = st.days.length;
-    this.ns = st.slots.length;
     this.cards = lessonCards(st);
     this.cardById = new Map(this.cards.map(c => [c.id, c]));
     this.valid = new Map(st.classes.map(c => [c.id, st.days.map((_, d) => new Set(groupDaySlots(st, c.groupId, d)))]));
-    this.unav = new Map(st.teachers.map(t => [t.id, new Set(t.unavailable || [])]));
+    this.gslots = new Map(st.classes.map(c => [c.id, groupSlots(st, c.groupId)]));
+    this.maxS = Math.max(...st.groups.map(g => groupSlots(st, g.id).length), st.slots.length);
+    // Waktu guru tidak boleh mengajar: selang masa rujukan st.slots
+    this.unav = new Map(st.teachers.map(t => [t.id, (t.unavailable || []).map(k => {
+      const [d, s] = k.split('-').map(Number), x = st.slots[s];
+      return x ? { d, from: toMin(x.start), to: toMin(x.end) } : null;
+    }).filter(Boolean)]));
     this.tmax = new Map(st.teachers.map(t => [t.id, Number(t.maxPerDay) || 0]));
     const perLesson = {};
     this.cards.forEach(c => { perLesson[c.lessonId] = (perLesson[c.lessonId] || 0) + 1; });
     this.cap = new Map(st.lessons.map(l => [l.id, Number(l.maxPerDay) || Math.ceil((perLesson[l.id] || 0) / this.nd)]));
-    this.C = new Map(); // classId|d|s -> cardId
-    this.T = new Map(); // teacherId|d|s -> cardId
-    this.pos = {};      // cardId -> {d,s,len,locked}
+    this.C = new Map();    // classId|d|s -> cardId
+    this.T = new Map();    // teacherId|d -> [{from,to,id}]
+    this.pos = {};         // cardId -> {d,s,len,locked}
     this.lday = new Map(); // lessonId|d -> bil. kad
     this.tday = new Map(); // teacherId|d -> bil. waktu
+    this.span = new Map(); // cache cardId|s -> [from,to]
+  }
+
+  spanOf(card, s) {
+    const k = card.id + '|' + s;
+    if (!this.span.has(k)) {
+      const sl = this.gslots.get(card.classIds[0]);
+      const a = sl && sl[s], b = sl && sl[s + card.len - 1];
+      this.span.set(k, a && b ? [toMin(a.start), toMin(b.end)] : null);
+    }
+    return this.span.get(k);
   }
 
   /* null = tidak sah; [] = kosong; [cardId..] = bertindih */
   check(card, d, s) {
-    if (d < 0 || d >= this.nd || s < 0 || s + card.len > this.ns) return null;
+    if (d < 0 || d >= this.nd || s < 0) return null;
+    const sp = this.spanOf(card, s);
+    if (!sp) return null;
     const cur = this.pos[card.id];
     const same = cur && cur.d === d;
     if ((this.lday.get(card.lessonId + '|' + d) || 0) - (same ? 1 : 0) + 1 > this.cap.get(card.lessonId)) return null;
-    for (const tid of card.teacherIds) {
-      const max = this.tmax.get(tid);
-      if (max && (this.tday.get(tid + '|' + d) || 0) - (same ? card.len : 0) + card.len > max) return null;
-    }
     const conf = new Set();
     for (let k = 0; k < card.len; k++) {
-      const ss = s + k;
       for (const cid of card.classIds) {
         const v = this.valid.get(cid);
-        if (!v || !v[d].has(ss)) return null;
-        const o = this.C.get(cid + '|' + d + '|' + ss);
+        if (!v || !v[d].has(s + k)) return null;
+        const o = this.C.get(cid + '|' + d + '|' + (s + k));
         if (o && o !== card.id) conf.add(o);
       }
-      for (const tid of card.teacherIds) {
-        const u = this.unav.get(tid);
-        if (u && u.has(d + '-' + ss)) return null;
-        const o = this.T.get(tid + '|' + d + '|' + ss);
-        if (o && o !== card.id) conf.add(o);
-      }
+    }
+    for (const tid of card.teacherIds) {
+      if ((this.unav.get(tid) || []).some(u => u.d === d && u.from < sp[1] && sp[0] < u.to)) return null;
+      const max = this.tmax.get(tid);
+      if (max && (this.tday.get(tid + '|' + d) || 0) - (same ? card.len : 0) + card.len > max) return null;
+      for (const e of this.T.get(tid + '|' + d) || []) if (e.id !== card.id && e.from < sp[1] && sp[0] < e.to) conf.add(e.id);
     }
     return [...conf];
   }
 
   place(card, d, s, locked) {
     if (this.pos[card.id]) this.remove(card.id);
-    for (let k = 0; k < card.len; k++) {
-      card.classIds.forEach(cid => this.C.set(cid + '|' + d + '|' + (s + k), card.id));
-      card.teacherIds.forEach(tid => this.T.set(tid + '|' + d + '|' + (s + k), card.id));
-    }
+    const sp = this.spanOf(card, s) || [0, 0];
+    for (let k = 0; k < card.len; k++) card.classIds.forEach(cid => this.C.set(cid + '|' + d + '|' + (s + k), card.id));
+    card.teacherIds.forEach(tid => {
+      const key = tid + '|' + d;
+      if (!this.T.has(key)) this.T.set(key, []);
+      this.T.get(key).push({ from: sp[0], to: sp[1], id: card.id });
+      this.tday.set(key, (this.tday.get(key) || 0) + card.len);
+    });
     this.pos[card.id] = { d, s, len: card.len, locked: !!locked };
     const lk = card.lessonId + '|' + d;
     this.lday.set(lk, (this.lday.get(lk) || 0) + 1);
-    card.teacherIds.forEach(tid => { const k = tid + '|' + d; this.tday.set(k, (this.tday.get(k) || 0) + card.len); });
   }
 
   remove(cardId) {
@@ -69,11 +87,14 @@ class Grid {
     if (!p || !card) return;
     for (let k = 0; k < card.len; k++) {
       card.classIds.forEach(cid => { const key = cid + '|' + p.d + '|' + (p.s + k); if (this.C.get(key) === cardId) this.C.delete(key); });
-      card.teacherIds.forEach(tid => { const key = tid + '|' + p.d + '|' + (p.s + k); if (this.T.get(key) === cardId) this.T.delete(key); });
     }
+    card.teacherIds.forEach(tid => {
+      const key = tid + '|' + p.d;
+      this.T.set(key, (this.T.get(key) || []).filter(e => e.id !== cardId));
+      this.tday.set(key, this.tday.get(key) - card.len);
+    });
     const lk = card.lessonId + '|' + p.d;
     this.lday.set(lk, this.lday.get(lk) - 1);
-    card.teacherIds.forEach(tid => { const k = tid + '|' + p.d; this.tday.set(k, this.tday.get(k) - card.len); });
     delete this.pos[cardId];
   }
 
@@ -81,10 +102,11 @@ class Grid {
   score(card, d, s) {
     let sc = (this.lday.get(card.lessonId + '|' + d) || 0) * 8;
     if (CORE_SUBJECTS.has(card.subjectId)) sc += s * 0.4;
+    const sp = this.spanOf(card, s);
     for (const tid of card.teacherIds) {
-      const n = this.tday.get(tid + '|' + d) || 0;
-      sc += n * 0.5;
-      if (n && !this.T.has(tid + '|' + d + '|' + (s - 1)) && !this.T.has(tid + '|' + d + '|' + (s + card.len))) sc += 1;
+      const es = this.T.get(tid + '|' + d) || [];
+      sc += es.length * 0.5;
+      if (es.length && !es.some(e => e.to === sp[0] || e.from === sp[1])) sc += 1; // masa terluang
     }
     return sc + Math.random() * 1.5;
   }
@@ -112,15 +134,12 @@ function auditPlacements(st) {
   for (const [id, p] of Object.entries(st.placements)) {
     const c = g.cardById.get(id);
     if (!c) continue;
-    for (let k = 0; k < c.len; k++) {
-      for (const cid of c.classIds) if (!g.valid.get(cid)?.[p.d]?.has(p.s + k)) invalid.push(id);
-      for (const tid of c.teacherIds) if (g.unav.get(tid)?.has(p.d + '-' + (p.s + k))) invalid.push(id);
-    }
     const conf = g.check(c, p.d, p.s);
-    if (conf && conf.length) clashes.push([id, ...conf]);
+    if (conf === null) invalid.push(id);
+    else if (conf.length) clashes.push([id, ...conf]);
     g.place(c, p.d, p.s, p.locked);
   }
-  return { clashes, invalid: [...new Set(invalid)] };
+  return { clashes, invalid };
 }
 
 function* generateTimetable(st, opts = {}) {
@@ -136,11 +155,11 @@ function* generateTimetable(st, opts = {}) {
   const nOpts = new Map();
   for (const c of g.cards) {
     let n = 0;
-    for (let d = 0; d < g.nd; d++) for (let s = 0; s < g.ns; s++) if (empty.check(c, d, s)) n++;
+    for (let d = 0; d < g.nd; d++) for (let s = 0; s < g.maxS; s++) if (empty.check(c, d, s)) n++;
     nOpts.set(c.id, n);
   }
   const weight = c => c.classIds.length * 3 + c.teacherIds.length * 2 + c.len * 4;
-  let queue = g.cards.filter(c => !g.pos[c.id]).sort((a, b) => (nOpts.get(a.id) - weight(a)) - (nOpts.get(b.id) - weight(b)));
+  const queue = g.cards.filter(c => !g.pos[c.id]).sort((a, b) => (nOpts.get(a.id) - weight(a)) - (nOpts.get(b.id) - weight(b)));
   const failed = [];
   const tabu = new Map();
   const maxIt = opts.maxIter || 60000;
@@ -151,7 +170,7 @@ function* generateTimetable(st, opts = {}) {
     const card = queue.shift();
     let best = null, bestSc = Infinity, ej = null, ejSc = Infinity;
     for (let d = 0; d < g.nd; d++) {
-      for (let s = 0; s < g.ns; s++) {
+      for (let s = 0; s < g.maxS; s++) {
         const conf = g.check(card, d, s);
         if (!conf) continue;
         if (conf.length === 0) {

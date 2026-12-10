@@ -1,7 +1,7 @@
 'use strict';
 /* Model data, data JADUAL B 2027, Store (localStorage) */
 const STORE_KEY = 'jadualSK.v1';
-const SEED_VERSION = 2; // naikkan bila data asal (buildSeedState) berubah
+const SEED_VERSION = 3; // naikkan bila data asal (buildSeedState) berubah
 
 function uid(p) { return (p || 'id') + '_' + Math.random().toString(36).slice(2, 9); }
 
@@ -13,6 +13,9 @@ function makeSlots(start, count, mins) {
   for (let i = 0; i < count; i++) { out.push({ start: hhmm(t), end: hhmm(t + mins) }); t += mins; }
   return out;
 }
+function toMin(t) { const [h, m] = String(t).split(':').map(Number); return h * 60 + m; }
+// Slot daripada senarai masa ['07:40','08:10',...] (setiap pasangan berturut = satu slot)
+function slotsFromTimes(times) { const out = []; for (let i = 0; i + 1 < times.length; i++) out.push({ start: times[i], end: times[i + 1] }); return out; }
 
 const DAY_PRESETS = {
   isnin: [['Isnin', 1], ['Selasa', 2], ['Rabu', 3], ['Khamis', 4], ['Jumaat', 5]],
@@ -38,14 +41,15 @@ const SUBJECTS_2027 = [
   ['PH', 'PH', 'Perhimpunan', '#e5e7eb'],
   ['MS', '1M1S', '1 Murid 1 Sukan', '#a7f3d0'],
   ['KOKO', 'KOKO', 'Kokurikulum', '#fde68a'],
+  ['YS', 'YASIN', 'Bacaan Yasin', '#e9d5ff'],
 ];
 
 // Helaian "38 minggu" (Simulasi JW SK 2027.xlsx): [min jam setahun, waktu manual]
 const CURRICULUM_2027 = {
-  g1: { BM: [null, 10], BI: [160, 8], MT: [96, 7], SN: [48, 4], PI: [96, 6], PJ: [32, 3], PK: [16, 0], PSV: [null, 0], MZ: [null, 0], BAH: [48, 3], TS: [32, 2], SEJ: [null, 0], RBT: [null, 0], KAR: [null, 5], PH: [16, 1], MS: [null, 2], KOKO: [null, 0] },
-  g23: { BM: [192, null], BI: [160, null], MT: [96, null], SN: [48, null], PI: [96, null], PJ: [32, null], PK: [16, null], PSV: [null, 2], MZ: [null, 1], BAH: [48, null], TS: [32, null], SEJ: [null, 0], RBT: [null, 0], KAR: [null, 0], PH: [16, null], MS: [null, 2], KOKO: [null, 0] },
-  g46: { BM: [160, null], BI: [160, null], MT: [96, null], SN: [64, null], PI: [96, null], PJ: [32, null], PK: [16, null], PSV: [null, 2], MZ: [null, 1], BAH: [48, null], TS: [32, null], SEJ: [32, null], RBT: [32, null], KAR: [null, 0], PH: [16, null], MS: [null, 2], KOKO: [null, 2] },
-  // MS (1M1S) & KOKO di luar 49/47/50 waktu PdP Excel
+  g1: { BM: [null, 10], BI: [160, 8], MT: [96, 7], SN: [48, 4], PI: [96, 6], PJ: [32, 3], PK: [16, 0], PSV: [null, 0], MZ: [null, 0], BAH: [48, 3], TS: [32, 2], SEJ: [null, 0], RBT: [null, 0], KAR: [null, 5], PH: [16, 1], MS: [null, 2], KOKO: [null, 0], YS: [null, 1] },
+  g23: { BM: [192, null], BI: [160, null], MT: [96, null], SN: [48, null], PI: [96, null], PJ: [32, null], PK: [16, null], PSV: [null, 2], MZ: [null, 1], BAH: [48, null], TS: [32, null], SEJ: [null, 0], RBT: [null, 0], KAR: [null, 0], PH: [16, null], MS: [null, 2], KOKO: [null, 0], YS: [null, 1] },
+  g46: { BM: [160, null], BI: [160, null], MT: [96, null], SN: [64, null], PI: [96, null], PJ: [32, null], PK: [16, null], PSV: [null, 2], MZ: [null, 1], BAH: [48, null], TS: [32, null], SEJ: [32, null], RBT: [32, null], KAR: [null, 0], PH: [16, null], MS: [null, 2], KOKO: [null, 2], YS: [null, 1] },
+  // MS (1M1S), KOKO & YS (Yasin Jumaat) di luar 49/47/50 waktu PdP Excel
 };
 
 // JADUAL B: [singkatan, nama penuh, opsyen]
@@ -110,9 +114,6 @@ const MAP_2027 = `
 6C|NORLIZAM|SYAFIQAH|SUFIAN|CHIN|YASIN|HAADI|IHSAN|SOLEH|IHSAN
 6G|ZURAINIE|RENUKHA|HAZIERAH|PUNITHA|YASIN|SOLEH|AISHAH|SOLEH|IHSAN`;
 
-// Subjek 45 min sebelum Karakter (Tahun 1), Isnin..Jumaat, dianjak mengikut kelas
-const KAR_GILIRAN = ['BM', 'BI', 'MT', 'SN', 'BM'];
-
 // Guru Pendidikan Moral (kumpulan gabung 3 kelas) mengikut tahun
 const PM_2027 = { 1: 'MAGA', 2: 'NG', 3: 'MUHAIZAM', 4: 'PAMELA', 5: 'MAHATHIR', 6: 'SANGARA' };
 
@@ -126,13 +127,15 @@ function defaultState() {
     version: 1,
     school: { name: 'Sekolah Kebangsaan (tukar di Tetapan)', year: 2027, weeks: 38 },
     days: DAY_PRESETS.isnin.map(([name, dow]) => ({ name, dow })),
+    // Masa rujukan (untuk waktu guru tidak boleh mengajar)
     slots: makeSlots('07:40', 13, 30),
+    // Ikut "SIMULASI JADUAL WAKTU" helaian 38 minggu. Setiap kumpulan ada slot masa sendiri.
+    // Jumlah slot = PdP Excel 49/47/50 + 1M1S 2 + Yasin 1 (+ Koko 2 untuk T4-6)
     groups: [
-      // Selasa 12 slot (tamat 14:10, termasuk 1M1S), Jumaat 8 (tamat 12:10). Rabu T4-6 tamat 14:10 (Koko jam akhir).
-      // Jumlah = PdP 49/47/50 + 1M1S 2 (+ Koko 2 untuk T4-6)
-      { id: 'g1', name: 'Tahun 1 (KP2027)', rehat: [4], periods: [11, 12, 10, 10, 8] },
-      { id: 'g23', name: 'Tahun 2 & 3', rehat: [4], periods: [10, 12, 10, 9, 8] },
-      { id: 'g46', name: 'Tahun 4 – 6', rehat: [6], periods: [11, 12, 12, 11, 8] }, // rehat Tahap 2 10:40-11:10
+      { id: 'g1', name: 'Tahun 1 (KP2027)', rehat: [4], periods: [11, 11, 11, 11, 8], // Karakter 9.10-9.25, rehat 9.25-9.50
+        slots: slotsFromTimes(['07:40', '08:10', '08:40', '09:10', '09:25', '09:50', '10:20', '10:50', '11:20', '11:50', '12:20', '12:50', '13:20', '13:50']) },
+      { id: 'g23', name: 'Tahun 2 & 3', rehat: [5], periods: [11, 11, 9, 11, 8], slots: makeSlots('07:40', 13, 30) }, // tiada Koko, Rabu tamat 12:40
+      { id: 'g46', name: 'Tahun 4 – 6', rehat: [5], periods: [12, 12, 12, 11, 8], slots: makeSlots('07:40', 13, 30) }, // Koko Rabu 13:10-14:10
     ],
     subjects: SUBJECTS_2027.map(([id, code, name, color]) => ({ id, code, name, color })),
     curriculum,
@@ -184,18 +187,9 @@ function buildSeedState() {
       if (sub === 'PJ') addLesson('PK', [cid], tids); // guru PJ juga mengajar PK (PJPK)
     });
     if (y === 1) {
-      // Sebelum rehat setiap hari: 08:40-09:25 subjek giliran (45 min) + 09:25-09:40 Karakter 15 min
-      // oleh guru yang sama. Giliran dianjak setiap kelas supaya guru yang sama tidak bertembung.
-      const off = { B: 0, C: 1, G: 2 }[name[1]];
-      const used = {};
-      for (let d = 0; d < 5; d++) {
-        const sub = KAR_GILIRAN[(d + off) % 5];
-        const L = st.lessons.find(l => l.subjectId === sub && l.classIds.length === 1 && l.classIds[0] === cid);
-        const k = used[L.id] = (used[L.id] ?? -1) + 1;
-        st.placements[L.id + '#' + k] = { d, s: 2, locked: true, len: 1 };
-        const kar = addLesson('KAR', [cid], L.teacherIds, { perWeek: 1 });
-        st.placements[kar.id + '#0'] = { d, s: 3, locked: true, len: 1 };
-      }
+      // Pembentukan Karakter 15 min, 9.10-9.25 setiap hari (slot 3 Tahun 1), terus sebelum rehat
+      const kar = addLesson('KAR', [cid], [], { maxPerDay: 1 });
+      for (let d = 0; d < kar.perWeek; d++) st.placements[kar.id + '#' + d] = { d, s: 3, locked: true, len: 1 };
     }
   }
   for (let y = 1; y <= 6; y++) {
@@ -211,19 +205,42 @@ function buildSeedState() {
   // 1M1S: Selasa waktu 1-2, semua kelas
   const ms = addLesson('MS', st.classes.map(c => c.id), [], { doubles: 1 });
   st.placements[ms.id + '#0'] = { d: 1, s: 0, locked: true, len: 2 };
+  // Yasin: Jumaat waktu 1, semua kelas
+  const ys = addLesson('YS', st.classes.map(c => c.id), []);
+  st.placements[ys.id + '#0'] = { d: 4, s: 0, locked: true, len: 1 };
   // Koko: Rabu jam terakhir (13:10-14:10), Tahun 4-6
   const koko = addLesson('KOKO', st.classes.filter(c => c.groupId === 'g46').map(c => c.id), [], { doubles: 1 });
   st.placements[koko.id + '#0'] = { d: 2, s: 11, locked: true, len: 2 };
   return st;
 }
 
+function groupSlots(st, groupId) { const g = st.groups.find(x => x.id === groupId); return (g && g.slots) || st.slots; }
+function classGroupId(st, cid) { const c = st.classes.find(x => x.id === cid); return c ? c.groupId : null; }
+/* Slot PdP kelas pada hari d: slot kumpulan tolak rehat, diambil dari awal sehingga cukup bilangan */
 function groupDaySlots(st, groupId, d) {
   const g = st.groups.find(x => x.id === groupId);
   if (!g) return [];
-  const out = [];
-  for (let s = 0; s < st.slots.length && out.length < (g.periods[d] || 0); s++) if (!g.rehat.includes(s)) out.push(s);
+  const sl = groupSlots(st, groupId), out = [];
+  for (let s = 0; s < sl.length && out.length < (g.periods[d] || 0); s++) if (!g.rehat.includes(s)) out.push(s);
   return out;
 }
+/* Masa sebenar kad (minit) ikut slot kumpulan kelas pertama: [mula, tamat] */
+function cardSpan(st, card, s) {
+  const sl = groupSlots(st, classGroupId(st, card.classIds[0]));
+  const a = sl[s], b = sl[s + card.len - 1];
+  return a && b ? [toMin(a.start), toMin(b.end)] : null;
+}
+/* Paparan guru guna slot rujukan st.slots: tukar slot kad <-> slot rujukan ikut masa mula */
+function stdSlotOf(st, card, s) {
+  const sp = cardSpan(st, card, s);
+  return sp ? st.slots.findIndex(x => toMin(x.start) <= sp[0] && sp[0] < toMin(x.end)) : -1;
+}
+function cardSlotFromStd(st, card, stdS) {
+  const x = st.slots[stdS];
+  if (!x) return -1;
+  return groupSlots(st, classGroupId(st, card.classIds[0])).findIndex(y => toMin(x.start) <= toMin(y.start) && toMin(y.start) < toMin(x.end));
+}
+function cardTimeLabel(st, card, s) { const sp = cardSpan(st, card, s); return sp ? hhmm(sp[0]) + '-' + hhmm(sp[1]) : ''; }
 
 /* Kad: cardId = lessonId#k, kad berganda dahulu (len 2) */
 function lessonCards(st) {
@@ -242,7 +259,7 @@ function cleanPlacements(st) {
   const cards = new Map(lessonCards(st).map(c => [c.id, c]));
   for (const [id, p] of Object.entries(st.placements)) {
     const c = cards.get(id);
-    if (!c || p.d >= st.days.length || p.s + c.len > st.slots.length) delete st.placements[id];
+    if (!c || p.d >= st.days.length || !cardSpan(st, c, p.s)) delete st.placements[id];
     else p.len = c.len;
   }
 }
@@ -252,6 +269,7 @@ function migrate(st) {
   for (const k of Object.keys(base)) if (st[k] === undefined) st[k] = base[k];
   st.teachers.forEach(t => { t.unavailable = t.unavailable || []; t.subjects = t.subjects || []; });
   st.lessons.forEach(l => { l.teacherIds = l.teacherIds || []; l.doubles = l.doubles || 0; });
+  st.groups.forEach(g => { if (!g.slots) g.slots = st.slots.map(x => ({ ...x })); });
   return st;
 }
 
@@ -262,7 +280,7 @@ const Store = {
       const raw = localStorage.getItem(STORE_KEY);
       this.state = raw ? migrate(JSON.parse(raw)) : buildSeedState();
       if ((this.state.seedVersion || 1) < SEED_VERSION &&
-          confirm('Data asal JADUAL B 2027 telah dikemas kini (Karakter 15 min, 1M1S, Koko, waktu rehat).\n\nMuat data baharu? Jadual & relief dalam pelayar ini akan diganti. Pilih Cancel untuk kekalkan data anda.')) {
+          confirm('Data asal JADUAL B 2027 telah dikemas kini (ikut simulasi Excel: Karakter 9.10-9.25, rehat, 1M1S, Koko, Yasin).\n\nMuat data baharu? Jadual & relief dalam pelayar ini akan diganti. Pilih Cancel untuk kekalkan data anda.')) {
         this.state = buildSeedState();
         this.save();
       } else if ((this.state.seedVersion || 1) < SEED_VERSION) {

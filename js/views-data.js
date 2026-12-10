@@ -49,13 +49,16 @@ VIEWS.dash = () => {
 /* ---------- Tetapan ---------- */
 VIEWS.settings = () => {
   const st = S();
-  const slotRows = st.slots.map((x, i) => `<tr><td>${i + 1}</td>
-    <td><input type="time" value="${x.start}" data-chg="slotTime" data-i="${i}" data-k="start"></td>
-    <td><input type="time" value="${x.end}" data-chg="slotTime" data-i="${i}" data-k="end"></td>
-    ${st.groups.map(g => `<td style="text-align:center"><label class="chk"><input type="checkbox" ${g.rehat.includes(i) ? 'checked' : ''} data-chg="rehat" data-g="${g.id}" data-i="${i}"> rehat</label></td>`).join('')}
-  </tr>`).join('');
+  // Setiap kumpulan ada slot masa sendiri (ikut simulasi Excel)
+  const slotTables = st.groups.map(g => `<div class="box"><b>${esc(g.name)}</b>
+    <div class="scroll"><table class="t"><tr><th>#</th><th>Mula</th><th>Tamat</th><th>Rehat</th></tr>
+    ${groupSlots(st, g.id).map((x, i) => `<tr><td>${i + 1}</td>
+      <td><input type="time" value="${x.start}" data-chg="slotTime" data-g="${g.id}" data-i="${i}" data-k="start"></td>
+      <td><input type="time" value="${x.end}" data-chg="slotTime" data-g="${g.id}" data-i="${i}" data-k="end"></td>
+      <td style="text-align:center"><input type="checkbox" ${g.rehat.includes(i) ? 'checked' : ''} data-chg="rehat" data-g="${g.id}" data-i="${i}"></td></tr>`).join('')}
+    </table></div></div>`).join('');
   const groups = st.groups.map(g => `<tr><td><input type="text" value="${esc(g.name)}" data-chg="groupName" data-g="${g.id}"></td>
-    ${st.days.map((d, i) => `<td><input type="number" min="0" max="${st.slots.length}" value="${g.periods[i] || 0}" data-chg="groupPeriods" data-g="${g.id}" data-i="${i}"></td>`).join('')}
+    ${st.days.map((d, i) => `<td><input type="number" min="0" max="${groupSlots(st, g.id).length}" value="${g.periods[i] || 0}" data-chg="groupPeriods" data-g="${g.id}" data-i="${i}"></td>`).join('')}
     <td class="num"><b>${groupTotal(g.id)}</b></td></tr>`).join('');
   return `<h1>Tetapan</h1>
   <div class="box"><div class="row">
@@ -68,21 +71,22 @@ VIEWS.settings = () => {
   </div></div>
   <h2>Bilangan waktu PdP sehari (tidak termasuk rehat)</h2>
   <div class="scroll"><table class="t"><tr><th>Kumpulan</th>${st.days.map(d => `<th>${d.name}</th>`).join('')}<th class="num">Jumlah</th></tr>${groups}</table></div>
-  <h2>Masa (slot global)</h2>
+  <h2>Masa setiap kumpulan</h2>
+  <p class="muted">Slot kelas = slot kumpulan tolak rehat, diambil dari awal sehingga cukup bilangan waktu. Pertembungan guru disemak ikut masa sebenar, jadi kumpulan boleh ada jam berbeza.</p>
   <div class="row box">
-    <label>Mula <input type="time" id="gen-start" value="${st.slots[0]?.start || '07:40'}"></label>
-    <label>Bil. slot <input type="number" id="gen-n" value="${st.slots.length}"></label>
+    <select id="gen-g">${st.groups.map(g => `<option value="${g.id}">${esc(g.name)}</option>`).join('')}</select>
+    <label>Mula <input type="time" id="gen-start" value="07:40"></label>
+    <label>Bil. slot <input type="number" id="gen-n" value="13"></label>
     <label>Minit / slot <input type="number" id="gen-m" value="30"></label>
-    <button class="btn" data-act="regenSlots">Jana semula slot</button>
-    <span class="muted">Slot kelas = slot global tolak rehat, diambil dari awal sehingga cukup bilangan waktu.</span>
+    <button class="btn" data-act="regenSlots">Jana semula slot kumpulan</button>
   </div>
-  <div class="scroll"><table class="t"><tr><th>#</th><th>Mula</th><th>Tamat</th>${st.groups.map(g => `<th>${esc(g.name)}</th>`).join('')}</tr>${slotRows}</table></div>
+  ${slotTables}
   <h2>Relief</h2>
   <label>Had relief seorang guru sehari <input type="number" value="${st.reliefSettings.maxPerDay}" data-chg="reliefMax"></label>`;
 };
 CHG.school = el => Store.commit(st => { st.school[el.dataset.k] = el.type === 'number' ? Number(el.value) : el.value; });
 CHG.dayPreset = el => Store.commit(st => { st.days = DAY_PRESETS[el.value].map(([name, dow]) => ({ name, dow })); });
-CHG.slotTime = el => Store.commit(st => { st.slots[el.dataset.i][el.dataset.k] = el.value; });
+CHG.slotTime = el => Store.commit(st => { st.groups.find(x => x.id === el.dataset.g).slots[el.dataset.i][el.dataset.k] = el.value; });
 CHG.rehat = el => Store.commit(st => {
   const g = st.groups.find(x => x.id === el.dataset.g), i = Number(el.dataset.i);
   g.rehat = el.checked ? [...new Set([...g.rehat, i])].sort((a, b) => a - b) : g.rehat.filter(x => x !== i);
@@ -93,8 +97,9 @@ CHG.reliefMax = el => Store.commit(st => { st.reliefSettings.maxPerDay = Number(
 ACTS.regenSlots = () => {
   const n = Number($('#gen-n').value), m = Number($('#gen-m').value);
   if (!(n > 0 && m > 0)) return toast('Nilai tidak sah', 'err');
-  if (!confirm('Jana semula slot masa? Penempatan di luar slot baharu akan dibuang.')) return;
-  Store.commit(st => { st.slots = makeSlots($('#gen-start').value, n, m); });
+  if (!confirm('Jana semula slot masa kumpulan ini? Penempatan di luar slot baharu akan dibuang.')) return;
+  const gid = $('#gen-g').value;
+  Store.commit(st => { st.groups.find(x => x.id === gid).slots = makeSlots($('#gen-start').value, n, m); });
 };
 
 /* ---------- Kalkulator ---------- */
@@ -183,7 +188,7 @@ ACTS.editTeacher = (el, ev) => {
   const st = S();
   const t = el.dataset.id ? teacher(el.dataset.id) : { id: '', name: '', short: '', phone: '', subjects: [], unavailable: [], maxPerDay: null };
   const un = new Set(t.unavailable);
-  const grid = `<table class="unav"><tr><th></th>${st.slots.map((x, i) => `<th title="${x.start}">${i + 1}</th>`).join('')}</tr>
+  const grid = `<table class="unav"><tr><th></th>${st.slots.map((x, i) => `<th title="${x.start}-${x.end}">${x.start}</th>`).join('')}</tr>
     ${st.days.map((d, di) => `<tr><th>${d.name}</th>${st.slots.map((_, si) => `<td class="${un.has(di + '-' + si) ? 'x' : ''}" data-act="toggleUnav" data-k="${di}-${si}"></td>`).join('')}</tr>`).join('')}</table>`;
   openModal(t.id ? 'Guru: ' + t.short : 'Guru baharu', `
     <div class="row"><label>Singkatan <input type="text" id="t-short" value="${esc(t.short)}"></label>
@@ -342,9 +347,9 @@ CHG.restore = el => {
 ACTS.csvTT = () => {
   const st = S(), rows = [['Kelas', 'Hari', 'Waktu', 'Masa', 'Subjek', 'Guru']];
   const cards = new Map(lessonCards(st).map(c => [c.id, c]));
-  for (const c of st.classes) for (let d = 0; d < st.days.length; d++) for (let s = 0; s < st.slots.length; s++) {
+  for (const c of st.classes) for (let d = 0; d < st.days.length; d++) for (let s = 0; s < groupSlots(st, c.groupId).length; s++) {
     const hit = Object.entries(st.placements).find(([id, p]) => p.d === d && s >= p.s && s < p.s + p.len && cards.get(id)?.classIds.includes(c.id));
-    if (hit) { const cd = cards.get(hit[0]); rows.push([c.name, st.days[d].name, s + 1, slotLabel(s), subj(cd.subjectId)?.code, teacherShorts(cd.teacherIds)]); }
+    if (hit) { const cd = cards.get(hit[0]), x = groupSlots(st, c.groupId)[s]; rows.push([c.name, st.days[d].name, s + 1, x.start + '-' + x.end, subj(cd.subjectId)?.code, teacherShorts(cd.teacherIds)]); }
   }
   download('jadual-kelas.csv', toCSV(rows), 'text/csv;charset=utf-8');
 };
