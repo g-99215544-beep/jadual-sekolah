@@ -147,13 +147,13 @@ ACTS.syncLessons = () => { let n; Store.commit(st => { n = syncLessonsFromCurric
 
 /* ---------- Subjek ---------- */
 VIEWS.subjects = () => `<h1>Subjek</h1>
-  <table class="t"><tr><th>Kod</th><th>Nama</th><th>Warna</th><th class="num">Pelajaran</th><th></th></tr>
+  <div class="scroll"><table class="t"><tr><th>Kod</th><th>Nama</th><th>Warna</th><th class="num">Pelajaran</th><th></th></tr>
   ${S().subjects.map(s => `<tr><td><input type="text" size="8" value="${esc(s.code)}" data-chg="subj" data-id="${s.id}" data-k="code"></td>
     <td><input type="text" size="40" value="${esc(s.name)}" data-chg="subj" data-id="${s.id}" data-k="name"></td>
     <td><input type="color" value="${s.color}" data-chg="subj" data-id="${s.id}" data-k="color"></td>
     <td class="num">${S().lessons.filter(l => l.subjectId === s.id).length}</td>
     <td><button class="btn sm bad" data-act="delSubj" data-id="${s.id}">Padam</button></td></tr>`).join('')}
-  </table><p><button class="btn pri" data-act="addSubj">+ Tambah subjek</button></p>`;
+  </table></div><p><button class="btn pri" data-act="addSubj">+ Tambah subjek</button></p>`;
 CHG.subj = el => Store.commit(st => { st.subjects.find(x => x.id === el.dataset.id)[el.dataset.k] = el.value; });
 ACTS.addSubj = () => Store.commit(st => { st.subjects.push({ id: uid('s'), code: 'BARU', name: 'Subjek baharu', color: '#cbd5e1' }); });
 ACTS.delSubj = el => {
@@ -224,7 +224,7 @@ VIEWS.classes = () => {
   const st = S();
   const tOpts = sel => '<option value="">–</option>' + [...st.teachers].sort((a, b) => a.short.localeCompare(b.short)).map(t => `<option value="${t.id}" ${t.id === sel ? 'selected' : ''}>${esc(t.short)}</option>`).join('');
   return `<h1>Kelas</h1>
-  <table class="t"><tr><th>Nama</th><th>Kumpulan</th><th>Guru kelas</th><th class="num">Waktu pelajaran</th><th class="num">Slot PdP</th><th></th></tr>
+  <div class="scroll"><table class="t"><tr><th>Nama</th><th>Kumpulan</th><th>Guru kelas</th><th class="num">Waktu pelajaran</th><th class="num">Slot PdP</th><th></th></tr>
   ${st.classes.map(c => {
     const have = classLoad(c.id), tot = groupTotal(c.groupId);
     return `<tr><td><input type="text" size="8" value="${esc(c.name)}" data-chg="cls" data-id="${c.id}" data-k="name"></td>
@@ -232,7 +232,7 @@ VIEWS.classes = () => {
     <td><select data-chg="cls" data-id="${c.id}" data-k="classTeacher">${tOpts(c.classTeacher)}</select></td>
     <td class="num ${have === tot ? 'ok' : 'err'}">${have}</td><td class="num">${tot}</td>
     <td><button class="btn sm" data-act="ttClass" data-id="${c.id}">Jadual</button> <button class="btn sm bad" data-act="delClass" data-id="${c.id}">Padam</button></td></tr>`;
-  }).join('')}</table>
+  }).join('')}</table></div>
   <p><button class="btn pri" data-act="addClass">+ Tambah kelas</button></p>`;
 };
 CHG.cls = el => Store.commit(st => { st.classes.find(x => x.id === el.dataset.id)[el.dataset.k] = el.value || null; });

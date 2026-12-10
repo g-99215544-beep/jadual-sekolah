@@ -32,7 +32,7 @@ function moveTargets(st, cardId) {
   return out;
 }
 
-function entityGrid(kind, id, interactive) {
+function entityGrid(kind, id, interactive, vertical) {
   const st = S();
   const { list } = placedList(st);
   const mine = list.filter(x => (kind === 'class' ? x.c.classIds : x.c.teacherIds).includes(id));
@@ -44,31 +44,36 @@ function entityGrid(kind, id, interactive) {
   const g = kind === 'class' ? group(klass(id)?.groupId) : null;
   const clash = interactive ? clashIds(st) : new Set();
   const tg = interactive && TT.sel ? moveTargets(st, TT.sel) : {};
-  const head = `<tr><th class="day"></th>${st.slots.map((x, i) => `<th>${i + 1}<br><span class="muted" style="font-weight:400">${x.start}</span></th>`).join('')}</tr>`;
-  const rows = st.days.map((day, d) => {
+  // Kira petak setiap hari dahulu, kemudian lukis mendatar (desktop) atau menegak (telefon)
+  const cell = st.days.map((_, d) => {
     const valid = g ? new Set(groupDaySlots(st, g.id, d)) : null;
-    let tds = '';
-    for (let s = 0; s < st.slots.length; s++) {
+    const last = g ? Math.max(...groupDaySlots(st, g.id, d), -1) : 0;
+    return st.slots.map((__, s) => {
       const key = d + '-' + s;
-      if (cover[key] && !start[key]) continue;
       const t = tg[key] ? ' tgt-' + tg[key] : '';
       const at = `data-d="${d}" data-s="${s}" data-act="ttCell"`;
       if (start[key]) {
         const len = Math.max(...start[key].map(x => x.p.len));
-        tds += `<td class="cell${t}" colspan="${len}" ${at}>${start[key].map(x => cardHtml(x, kind, clash.has(x.c.id) || start[key].length > 1)).join('')}</td>`;
-        s += len - 1;
-      } else if (g && g.rehat.includes(s) && s < Math.max(...groupDaySlots(st, g.id, d), -1)) {
-        tds += `<td class="rehat">REHAT</td>`;
-      } else if (valid && !valid.has(s)) {
-        tds += `<td class="off"></td>`;
-      } else {
-        tds += `<td class="cell${t}" ${at}></td>`;
+        return { span: len, html: (sp) => `<td class="cell${t}" ${sp}="${len}" ${at}>${start[key].map(x => cardHtml(x, kind, clash.has(x.c.id) || start[key].length > 1)).join('')}</td>` };
       }
-    }
-    return `<tr><th class="day">${esc(day.name)}</th>${tds}</tr>`;
-  }).join('');
+      if (cover[key]) return null;
+      if (g && g.rehat.includes(s) && s < last) return { html: () => `<td class="rehat">REHAT</td>` };
+      if (valid && !valid.has(s)) return { html: () => `<td class="off"></td>` };
+      return { html: () => `<td class="cell${t}" ${at}></td>` };
+    });
+  });
+  const time = (x, i) => `${i + 1}<br><span class="muted" style="font-weight:400">${x.start}</span>`;
+  if (vertical) {
+    const head = `<tr><th class="day"></th>${st.days.map(day => `<th>${esc(day.name.slice(0, 3))}</th>`).join('')}</tr>`;
+    const rows = st.slots.map((x, s) => `<tr><th class="day">${time(x, s)}</th>${st.days.map((_, d) => cell[d][s] ? cell[d][s].html('rowspan') : '').join('')}</tr>`).join('');
+    return `<table class="tt vert">${head}${rows}</table>`;
+  }
+  const head = `<tr><th class="day"></th>${st.slots.map((x, i) => `<th>${time(x, i)}</th>`).join('')}</tr>`;
+  const rows = st.days.map((day, d) => `<tr><th class="day">${esc(day.name)}</th>${cell[d].map(c => (c ? c.html('colspan') : '')).join('')}</tr>`).join('');
   return `<table class="tt">${head}${rows}</table>`;
 }
+
+const isPhone = () => window.matchMedia('(max-width: 700px)').matches;
 
 function masterGrid(kind) {
   const st = S();
@@ -114,7 +119,7 @@ VIEWS.tt = () => {
       const info = TT.mode === 'class'
         ? `Guru kelas: ${esc(teacher(klass(TT.id).classTeacher)?.short || '–')} · ${classLoad(TT.id)} waktu`
         : `Beban: ${teacherLoad(TT.id)} waktu seminggu`;
-      body = `<p class="muted">${info}</p>${selBar()}<div class="scroll">${entityGrid(TT.mode, TT.id, true)}</div>
+      body = `<p class="muted">${info}</p>${selBar()}<div class="scroll">${entityGrid(TT.mode, TT.id, true, isPhone())}</div>
         <div class="box unplaced"><b>Belum diletak (${mineUnplaced.length})</b><br>
         ${mineUnplaced.map(c => cardHtml({ c, p: { locked: false } }, TT.mode, false)).join('') || '<span class="muted">Tiada</span>'}</div>
         <p class="muted">Klik kad untuk memilih, kemudian klik petak hijau untuk memindah (atau seret &amp; lepas). Petak kuning bertindih: anda akan ditanya sama ada kad lain dikeluarkan.</p>`;

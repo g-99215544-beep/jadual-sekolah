@@ -52,6 +52,10 @@ document.addEventListener('drop', ev => {
 });
 document.addEventListener('dragend', () => { if (TT.sel) { TT.sel = null; App.render(); } });
 
+// Lukis semula bila bertukar antara saiz telefon dan desktop (contoh pusing skrin)
+let wasPhone = isPhone();
+window.addEventListener('resize', () => { if (isPhone() !== wasPhone) { wasPhone = isPhone(); App.render(); } });
+
 Store.load();
 window.addEventListener('hashchange', onHash);
 onHash();

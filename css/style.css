@@ -89,6 +89,39 @@ table.unav td.x { background: #fca5a5; }
 .progress div { height: 100%; background: #16a34a; width: 0; }
 #print-area { display: none; }
 
+/* Telefon */
+table.tt.vert { width: 100%; }
+table.tt.vert th.day { width: 46px; font-size: 11px; }
+table.tt.vert td.cell { width: auto; height: 44px; }
+table.tt.vert td.rehat { height: 22px; }
+@media (max-width: 700px) {
+  body { font-size: 15px; }
+  .top { padding: 8px 10px 0; position: sticky; top: 0; z-index: 20; }
+  .logo { width: 32px; height: 32px; font-size: 13px; }
+  .title { font-size: 15px; }
+  nav { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; padding: 8px 0; scrollbar-width: none; }
+  nav::-webkit-scrollbar { display: none; }
+  nav a { white-space: nowrap; padding: 8px 12px; }
+  main { padding: 10px; }
+  h1 { font-size: 19px; }
+  .btn { padding: 9px 12px; }
+  .btn.sm { padding: 6px 10px; font-size: 13px; }
+  /* elak zum automatik iOS semasa menaip */
+  input[type=text], input[type=number], input[type=time], input[type=date], input[type=tel], select, textarea { font-size: 16px; }
+  .row > select, .row > label { max-width: 100%; }
+  .box { padding: 10px; }
+  table.t { font-size: 13px; }
+  table.t input[type=text] { width: 100%; min-width: 64px; }
+  .modal { padding: 12px; max-height: 96vh; }
+  .modal .foot { flex-wrap: wrap; }
+  table.tt.vert td, table.tt.vert th { font-size: 11px; padding: 1px; }
+  table.tt.vert .card { min-height: 40px; padding: 2px; }
+  table.tt.vert .card .x { font-size: 9px; white-space: normal; }
+  .unplaced .card { width: 80px; }
+  #toasts { left: 10px; right: 10px; bottom: 10px; }
+  .toast { max-width: none; }
+}
+
 @media print {
   @page { size: A4 landscape; margin: 8mm; }
   body { background: #fff; }
