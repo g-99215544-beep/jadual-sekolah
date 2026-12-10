@@ -1,7 +1,7 @@
 'use strict';
 /* Model data, data JADUAL B 2027, Store (localStorage) */
 const STORE_KEY = 'jadualSK.v1';
-const SEED_VERSION = 5; // naikkan bila data asal (buildSeedState) berubah
+const SEED_VERSION = 6; // naikkan bila data asal (buildSeedState) berubah
 
 function uid(p) { return (p || 'id') + '_' + Math.random().toString(36).slice(2, 9); }
 
@@ -140,8 +140,9 @@ function defaultState() {
       // Excel BI 8 & PK 0 tidak capai minimum (152/160, 0/16 jam): +1 BI, +1 PK, Isnin & Khamis tamat 13:50
       { id: 'g1', name: 'Tahun 1 (KP2027)', rehat: [4], periods: [12, 11, 11, 12, 8], // Karakter 9.10-9.25, rehat 9.25-9.50
         slots: slotsFromTimes(['07:40', '08:10', '08:40', '09:10', '09:25', '09:50', '10:20', '10:50', '11:20', '11:50', '12:20', '12:50', '13:20', '13:50']) },
-      { id: 'g23', name: 'Tahun 2 & 3', rehat: [5], periods: [11, 11, 9, 11, 8], slots: makeSlots('07:40', 13, 30) }, // tiada Koko, Rabu tamat 12:40
-      { id: 'g46', name: 'Tahun 4 – 6', rehat: [5], periods: [12, 12, 12, 11, 8], slots: makeSlots('07:40', 13, 30) }, // Koko Rabu 13:10-14:10
+      // Rehat dipecah supaya kantin tidak sesak (pengguna): T2-3 9:40-10:10, T4-6 10:40-11:10
+      { id: 'g23', name: 'Tahun 2 & 3', rehat: [4], periods: [11, 11, 9, 11, 8], slots: makeSlots('07:40', 13, 30) }, // tiada Koko, Rabu tamat 12:40
+      { id: 'g46', name: 'Tahun 4 – 6', rehat: [6], periods: [12, 12, 12, 11, 8], slots: makeSlots('07:40', 13, 30) }, // Koko Rabu 13:10-14:10
     ],
     subjects: SUBJECTS_2027.map(([id, code, name, color]) => ({ id, code, name, color, ...SUBJECT_RULES_2027[id] })),
     curriculum,
@@ -287,7 +288,7 @@ const Store = {
       const raw = localStorage.getItem(STORE_KEY);
       this.state = raw ? migrate(JSON.parse(raw)) : buildSeedState();
       if ((this.state.seedVersion || 1) < SEED_VERSION &&
-          confirm('Data asal JADUAL B 2027 telah dikemas kini (PJ hanya Selasa-Jumaat sebelum 10:10; ikut simulasi Excel).\n\nMuat data baharu? Jadual & relief dalam pelayar ini akan diganti. Pilih Cancel untuk kekalkan data anda.')) {
+          confirm('Data asal JADUAL B 2027 telah dikemas kini (rehat dipecah: T1 9:25, T2-3 9:40, T4-6 10:40).\n\nMuat data baharu? Jadual & relief dalam pelayar ini akan diganti. Pilih Cancel untuk kekalkan data anda.')) {
         this.state = buildSeedState();
         this.save();
       } else if ((this.state.seedVersion || 1) < SEED_VERSION) {
