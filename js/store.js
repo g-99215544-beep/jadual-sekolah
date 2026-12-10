@@ -1,7 +1,7 @@
 'use strict';
 /* Model data, data JADUAL B 2027, Store (localStorage) */
 const STORE_KEY = 'jadualSK.v1';
-const SEED_VERSION = 3; // naikkan bila data asal (buildSeedState) berubah
+const SEED_VERSION = 4; // naikkan bila data asal (buildSeedState) berubah
 
 function uid(p) { return (p || 'id') + '_' + Math.random().toString(36).slice(2, 9); }
 
@@ -46,7 +46,7 @@ const SUBJECTS_2027 = [
 
 // Helaian "38 minggu" (Simulasi JW SK 2027.xlsx): [min jam setahun, waktu manual]
 const CURRICULUM_2027 = {
-  g1: { BM: [null, 10], BI: [160, 8], MT: [96, 7], SN: [48, 4], PI: [96, 6], PJ: [32, 3], PK: [16, 0], PSV: [null, 0], MZ: [null, 0], BAH: [48, 3], TS: [32, 2], SEJ: [null, 0], RBT: [null, 0], KAR: [null, 5], PH: [16, 1], MS: [null, 2], KOKO: [null, 0], YS: [null, 1] },
+  g1: { BM: [null, 10], BI: [160, 9], MT: [96, 7], SN: [48, 4], PI: [96, 6], PJ: [32, 3], PK: [16, 1], PSV: [null, 0], MZ: [null, 0], BAH: [48, 3], TS: [32, 2], SEJ: [null, 0], RBT: [null, 0], KAR: [null, 5], PH: [16, 1], MS: [null, 2], KOKO: [null, 0], YS: [null, 1] },
   g23: { BM: [192, null], BI: [160, null], MT: [96, null], SN: [48, null], PI: [96, null], PJ: [32, null], PK: [16, null], PSV: [null, 2], MZ: [null, 1], BAH: [48, null], TS: [32, null], SEJ: [null, 0], RBT: [null, 0], KAR: [null, 0], PH: [16, null], MS: [null, 2], KOKO: [null, 0], YS: [null, 1] },
   g46: { BM: [160, null], BI: [160, null], MT: [96, null], SN: [64, null], PI: [96, null], PJ: [32, null], PK: [16, null], PSV: [null, 2], MZ: [null, 1], BAH: [48, null], TS: [32, null], SEJ: [32, null], RBT: [32, null], KAR: [null, 0], PH: [16, null], MS: [null, 2], KOKO: [null, 2], YS: [null, 1] },
   // MS (1M1S), KOKO & YS (Yasin Jumaat) di luar 49/47/50 waktu PdP Excel
@@ -132,7 +132,8 @@ function defaultState() {
     // Ikut "SIMULASI JADUAL WAKTU" helaian 38 minggu. Setiap kumpulan ada slot masa sendiri.
     // Jumlah slot = PdP Excel 49/47/50 + 1M1S 2 + Yasin 1 (+ Koko 2 untuk T4-6)
     groups: [
-      { id: 'g1', name: 'Tahun 1 (KP2027)', rehat: [4], periods: [11, 11, 11, 11, 8], // Karakter 9.10-9.25, rehat 9.25-9.50
+      // Excel BI 8 & PK 0 tidak capai minimum (152/160, 0/16 jam): +1 BI, +1 PK, Isnin & Khamis tamat 13:50
+      { id: 'g1', name: 'Tahun 1 (KP2027)', rehat: [4], periods: [12, 11, 11, 12, 8], // Karakter 9.10-9.25, rehat 9.25-9.50
         slots: slotsFromTimes(['07:40', '08:10', '08:40', '09:10', '09:25', '09:50', '10:20', '10:50', '11:20', '11:50', '12:20', '12:50', '13:20', '13:50']) },
       { id: 'g23', name: 'Tahun 2 & 3', rehat: [5], periods: [11, 11, 9, 11, 8], slots: makeSlots('07:40', 13, 30) }, // tiada Koko, Rabu tamat 12:40
       { id: 'g46', name: 'Tahun 4 – 6', rehat: [5], periods: [12, 12, 12, 11, 8], slots: makeSlots('07:40', 13, 30) }, // Koko Rabu 13:10-14:10
@@ -280,7 +281,7 @@ const Store = {
       const raw = localStorage.getItem(STORE_KEY);
       this.state = raw ? migrate(JSON.parse(raw)) : buildSeedState();
       if ((this.state.seedVersion || 1) < SEED_VERSION &&
-          confirm('Data asal JADUAL B 2027 telah dikemas kini (ikut simulasi Excel: Karakter 9.10-9.25, rehat, 1M1S, Koko, Yasin).\n\nMuat data baharu? Jadual & relief dalam pelayar ini akan diganti. Pilih Cancel untuk kekalkan data anda.')) {
+          confirm('Data asal JADUAL B 2027 telah dikemas kini (ikut simulasi Excel; Tahun 1 tambah BI & PK supaya cukup jam).\n\nMuat data baharu? Jadual & relief dalam pelayar ini akan diganti. Pilih Cancel untuk kekalkan data anda.')) {
         this.state = buildSeedState();
         this.save();
       } else if ((this.state.seedVersion || 1) < SEED_VERSION) {
