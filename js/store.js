@@ -1,0 +1,269 @@
+'use strict';
+/* Model data, data JADUAL B 2027, Store (localStorage) */
+const STORE_KEY = 'jadualSK.v1';
+
+function uid(p) { return (p || 'id') + '_' + Math.random().toString(36).slice(2, 9); }
+
+function hhmm(t) { return String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0'); }
+function makeSlots(start, count, mins) {
+  const [h, m] = start.split(':').map(Number);
+  let t = h * 60 + m;
+  const out = [];
+  for (let i = 0; i < count; i++) { out.push({ start: hhmm(t), end: hhmm(t + mins) }); t += mins; }
+  return out;
+}
+
+const DAY_PRESETS = {
+  isnin: [['Isnin', 1], ['Selasa', 2], ['Rabu', 3], ['Khamis', 4], ['Jumaat', 5]],
+  ahad: [['Ahad', 0], ['Isnin', 1], ['Selasa', 2], ['Rabu', 3], ['Khamis', 4]],
+};
+
+// [id, kod, nama, warna]
+const SUBJECTS_2027 = [
+  ['BM', 'BM', 'Bahasa Melayu', '#fca5a5'],
+  ['BI', 'BI', 'Bahasa Inggeris', '#93c5fd'],
+  ['MT', 'MT', 'Matematik', '#fcd34d'],
+  ['SN', 'SN/AM', 'Sains / Alam & Manusia', '#86efac'],
+  ['PI', 'PI/PM', 'Pendidikan Islam / Pendidikan Moral', '#c4b5fd'],
+  ['PJ', 'PJ', 'Pendidikan Jasmani', '#5eead4'],
+  ['PK', 'PK', 'Pendidikan Kesihatan', '#99f6e4'],
+  ['PSV', 'PSV', 'Pendidikan Seni Visual', '#f9a8d4'],
+  ['MZ', 'MZ', 'Pendidikan Muzik', '#f0abfc'],
+  ['BAH', 'BA/BC', 'Bahasa Arab / Bahasa Cina', '#d8b4fe'],
+  ['TS', 'TASMIK', 'Tasmik', '#a5b4fc'],
+  ['SEJ', 'SEJ', 'Sejarah', '#fdba74'],
+  ['RBT', 'RBT', 'Reka Bentuk & Teknologi', '#d6d3d1'],
+  ['KAR', 'KAR', 'Pembentukan Karakter (15 min) + rutin pagi', '#bef264'],
+  ['PH', 'PH', 'Perhimpunan', '#e5e7eb'],
+  ['MS', '1M1S', '1 Murid 1 Sukan', '#a7f3d0'],
+  ['KOKO', 'KOKO', 'Kokurikulum', '#fde68a'],
+];
+
+// Helaian "38 minggu" (Simulasi JW SK 2027.xlsx): [min jam setahun, waktu manual]
+const CURRICULUM_2027 = {
+  g1: { BM: [null, 10], BI: [160, 8], MT: [96, 7], SN: [48, 4], PI: [96, 6], PJ: [32, 3], PK: [16, 0], PSV: [null, 0], MZ: [null, 0], BAH: [48, 3], TS: [32, 2], SEJ: [null, 0], RBT: [null, 0], KAR: [null, 5], PH: [16, 1], MS: [null, 2], KOKO: [null, 0] },
+  g23: { BM: [192, null], BI: [160, null], MT: [96, null], SN: [48, null], PI: [96, null], PJ: [32, null], PK: [16, null], PSV: [null, 2], MZ: [null, 1], BAH: [48, null], TS: [32, null], SEJ: [null, 0], RBT: [null, 0], KAR: [null, 0], PH: [16, null], MS: [null, 2], KOKO: [null, 0] },
+  g46: { BM: [160, null], BI: [160, null], MT: [96, null], SN: [64, null], PI: [96, null], PJ: [32, null], PK: [16, null], PSV: [null, 2], MZ: [null, 1], BAH: [48, null], TS: [32, null], SEJ: [32, null], RBT: [32, null], KAR: [null, 0], PH: [16, null], MS: [null, 2], KOKO: [null, 2] },
+  // MS (1M1S) & KOKO di luar 49/47/50 waktu PdP Excel
+};
+
+// JADUAL B: [singkatan, nama penuh, opsyen]
+const TEACHERS_2027 = [
+  ['MAHATHIR', 'MAHATHIR BIN MD. SAHAK', 'PI'],
+  ['MUHAIZAM', 'MUHAIZAM BIN MD MOKHTAR', 'PI PJ PK'],
+  ['SHARIMAH', 'SHARIMAH BINTI MD ZIN', 'MT'],
+  ['SANGARA', 'SANGARA NANDA A/L KARRUPPIAH', 'PI RBT'],
+  ['ZURAINIE', 'NUR ZURAINIE BINTI MOHD FAUZI', 'BM'],
+  ['NORLIZAM', 'NORLIZAM BIN IDROSE', 'BM'],
+  ['IZZANY', 'NUR IZZANY BINTI MOHD', 'BM MT PSV'],
+  ['AFFIQ', 'AFFIQ NAQIUDDIN BIN ALIAS', 'BM PJ PK'],
+  ['ELYIA', 'NUR ELYIA BT. MOHD. ZIN', 'BM SEJ'],
+  ['UMMI', 'UMMI SYAZA NABILAH BINTI MOHAMAD SUHAIMI', 'BM'],
+  ['SOLEH', 'MOHAMAD SOLEHULHAFIZ B. MOHD. SUHAIMI', 'BM SEJ PJ PK'],
+  ['AISHAH', 'SITI AISHAH BINTI SULAIMAN', 'BM PSV PJ PK'],
+  ['RENUKHA', 'RENUKHA A/P NALLASAMY', 'BI'],
+  ['THANA', 'THANALETCHIMI A/P R. RAMA', 'BI'],
+  ['SYAFIQAH', 'NUR SYAFIQAH BINTI NIZAMDIN', 'BI'],
+  ['WAN', 'WAN AHMAD BIN WAN IBRAHIM', 'BI PJ PK SEJ'],
+  ['ZUHAIRA', 'NUR ZUHAIRA BINTI MOHAMED SALIB', 'BI PSV'],
+  ['FATIN', 'FATIN NUR SYASYA', 'BI PSV'],
+  ['PAMELA', 'PAMELA KHOO BEE LAY', 'BI PI PSV'],
+  ['HAZIERAH', 'NUR HAZIERAH BINTI AZMI', 'MT'],
+  ['SUFIAN', 'MUHAMMAD SUFIAN BIN MUSTAFA BAKRI', 'MT PJ PK'],
+  ['MAGA', 'MAGALETCHUMI A/P VEERAPPEN', 'MT PI'],
+  ['VINEETA', 'VINEETA A/P SINGARAVELOO', 'MT'],
+  ['CHIN', 'CHIN YAN NING', 'SN'],
+  ['PUNITHA', 'PUNITHA A/P MUNUSAMY', 'SN'],
+  ['HAADI', 'ABDUL HAADI BIN M ROSLAN', 'SN PJ PK'],
+  ['YASIN', 'MUHAMMAD YASIN BIN ABDUL AZIZ', 'SN MZ PSV'],
+  ['IHSAN', 'MUHAMMAD IHSAN B. SHAIK ALI', 'SN RBT PSV'],
+  ['RADHIAH', 'RADHIAH BINTI ZAINON', 'PI TS BAH'],
+  ['AFIEYFAH', 'AFIEYFAH BINTI MOHD ALIM', 'PI TS BAH'],
+  ['AINA', 'AINA AMIRAH BINTI HALIM', 'PI TS BAH'],
+  ['NABIL', "MUHAMMAD NABIL 'ALI BIN MOHD FAKHREY", 'PI TS BAH'],
+  ['NURFATIN', 'NURFATIN AFIQAH BINTI HAMZAH', 'PI TS BAH'],
+  ['IZZATI', 'NUR IZZATI BINTI SAMSUDIN', 'PI TS BAH'],
+  ['AMMAR', 'MUHAMMAD AMMAR BIN MUSTAFFA', 'PI TS BAH'],
+  ['HIDAYAH', 'NUR HIDAYAH BINTI ABDUL JALIL', 'PI TS BAH'],
+  ['NG', 'NG SHI HUI', 'BAH MZ PI'],
+];
+
+// PEMETAAN GURU SUBJEK 2027 - JADUAL B: kelas|BM|BI|MT|SN(+ = berpasukan)|MZ|PJ&PK|PSV|SEJ|RBT
+const MAP_2027 = `
+1B|IZZANY|ZUHAIRA|VINEETA|CHIN+YASIN||HAADI|||
+1C|ZURAINIE|ZUHAIRA|VINEETA|CHIN+HAADI||WAN|||
+1G|AISHAH|WAN|VINEETA|YASIN+HAADI||HAADI|||
+2B|AISHAH|FATIN|IZZANY|HAADI|NG|MUHAIZAM|AISHAH||
+2C|SOLEH|FATIN|MAGA|HAADI|YASIN|MUHAIZAM|PAMELA||
+2G|AFFIQ|PAMELA|MAGA|CHIN|YASIN|HAADI|FATIN||
+3B|UMMI|THANA|VINEETA|YASIN|YASIN|SOLEH|FATIN||
+3C|ELYIA|PAMELA|SHARIMAH|YASIN|YASIN|HAADI|PAMELA||
+3G|AFFIQ|ZUHAIRA|SHARIMAH|YASIN|YASIN|HAADI|FATIN||
+4B|ELYIA|RENUKHA|HAZIERAH|IHSAN|YASIN|SOLEH|FATIN|SOLEH|SANGARA
+4C|IZZANY|SYAFIQAH|SUFIAN|CHIN|YASIN|WAN|IZZANY|SOLEH|SANGARA
+4G|ZURAINIE|WAN|HAZIERAH|IHSAN|YASIN|AFFIQ|AISHAH|WAN|SANGARA
+5B|NORLIZAM|RENUKHA|HAZIERAH|IHSAN|YASIN|AFFIQ|FATIN|ELYIA|IHSAN
+5C|UMMI|SYAFIQAH|MAGA|CHIN|NG|WAN|ZUHAIRA|ELYIA|IHSAN
+5G|UMMI|THANA|MAGA|PUNITHA|NG|SUFIAN|IHSAN|ELYIA|IHSAN
+6B|NORLIZAM|THANA|HAZIERAH|CHIN|NG|HAADI|ZUHAIRA|ELYIA|IHSAN
+6C|NORLIZAM|SYAFIQAH|SUFIAN|CHIN|YASIN|HAADI|IHSAN|SOLEH|IHSAN
+6G|ZURAINIE|RENUKHA|HAZIERAH|PUNITHA|YASIN|SOLEH|AISHAH|SOLEH|IHSAN`;
+
+// Guru Pendidikan Moral (kumpulan gabung 3 kelas) mengikut tahun
+const PM_2027 = { 1: 'MAGA', 2: 'NG', 3: 'MUHAIZAM', 4: 'PAMELA', 5: 'MAHATHIR', 6: 'SANGARA' };
+
+function defaultState() {
+  const curriculum = {};
+  for (const [g, subs] of Object.entries(CURRICULUM_2027)) {
+    curriculum[g] = {};
+    for (const [s, [min, override]] of Object.entries(subs)) curriculum[g][s] = { min, override };
+  }
+  return {
+    version: 1,
+    school: { name: 'Sekolah Kebangsaan (tukar di Tetapan)', year: 2027, weeks: 38 },
+    days: DAY_PRESETS.isnin.map(([name, dow]) => ({ name, dow })),
+    slots: makeSlots('07:40', 13, 30),
+    groups: [
+      // Selasa 12 slot (tamat 14:10, termasuk 1M1S), Jumaat 8 (tamat 12:10). Rabu T4-6 tamat 14:10 (Koko jam akhir).
+      // Jumlah = PdP 49/47/50 + 1M1S 2 (+ Koko 2 untuk T4-6)
+      { id: 'g1', name: 'Tahun 1 (KP2027)', rehat: [4], periods: [11, 12, 10, 10, 8] },
+      { id: 'g23', name: 'Tahun 2 & 3', rehat: [4], periods: [10, 12, 10, 9, 8] },
+      { id: 'g46', name: 'Tahun 4 – 6', rehat: [6], periods: [11, 12, 12, 11, 8] }, // rehat Tahap 2 10:40-11:10
+    ],
+    subjects: SUBJECTS_2027.map(([id, code, name, color]) => ({ id, code, name, color })),
+    curriculum,
+    teachers: [],
+    classes: [],
+    lessons: [],
+    placements: {},
+    relief: {},
+    reliefSettings: { maxPerDay: 2 },
+  };
+}
+
+/* Waktu seminggu: manual jika ada, jika tidak ROUNDUP(min/minggu x 2) */
+function calcPeriods(st, groupId, subjectId) {
+  const c = (st.curriculum[groupId] || {})[subjectId];
+  if (!c) return 0;
+  if (c.override !== null && c.override !== undefined && c.override !== '') return Number(c.override);
+  if (!c.min) return 0;
+  return Math.ceil(c.min / st.school.weeks * 2 - 1e-9);
+}
+
+function buildSeedState() {
+  const st = defaultState();
+  st.teachers = TEACHERS_2027.map(([short, name, subs]) => ({
+    id: 't_' + short, name, short, phone: '', subjects: subs.split(' '), unavailable: [], maxPerDay: null,
+  }));
+  const T = s => 't_' + s;
+  const groupOf = y => (y === 1 ? 'g1' : y <= 3 ? 'g23' : 'g46');
+  const addLesson = (subjectId, classIds, teacherIds, extra) => {
+    const g = groupOf(Number(classIds[0][1]));
+    const perWeek = calcPeriods(st, g, subjectId);
+    if (perWeek <= 0) return null;
+    const l = { id: uid('l'), subjectId, classIds, teacherIds, perWeek, doubles: 0, maxPerDay: null, ...extra };
+    st.lessons.push(l);
+    return l;
+  };
+  const cols = ['BM', 'BI', 'MT', 'SN', 'MZ', 'PJ', 'PSV', 'SEJ', 'RBT'];
+  for (const line of MAP_2027.trim().split('\n')) {
+    const [name, ...cells] = line.split('|');
+    const y = Number(name[0]);
+    const cid = 'c' + name;
+    st.classes.push({ id: cid, name, groupId: groupOf(y), classTeacher: null });
+    cols.forEach((sub, i) => {
+      const who = (cells[i] || '').trim();
+      if (!who) return;
+      const tids = who.split('+').map(T);
+      addLesson(sub, [cid], tids);
+      if (sub === 'PJ') addLesson('PK', [cid], tids); // guru PJ juga mengajar PK (PJPK)
+    });
+    if (y === 1) {
+      // Karakter 15 min pada waktu pertama yang ada setiap hari, dikunci:
+      // Isnin selepas Perhimpunan, Selasa selepas 1M1S, Rabu-Jumaat 07:40
+      const kar = addLesson('KAR', [cid], [], { maxPerDay: 1 });
+      const karSlot = [1, 2, 0, 0, 0];
+      for (let k = 0; k < kar.perWeek; k++) st.placements[kar.id + '#' + k] = { d: k, s: karSlot[k], locked: true, len: 1 };
+    }
+  }
+  for (let y = 1; y <= 6; y++) {
+    const ids = ['B', 'C', 'G'].map(n => 'c' + y + n);
+    // PI & PM serentak, 3 kelas gabung. Guru PI menunggu agihan Ustazah Radhiah.
+    addLesson('PI', ids, [T(PM_2027[y])], { maxPerDay: 2 });
+    // BA & BC serentak, 3 kelas gabung, blok 2 + 1. Guru BA menunggu agihan.
+    addLesson('BAH', ids, [T('NG')], { doubles: 1, maxPerDay: 1 });
+    addLesson('TS', ids, [], { maxPerDay: 1 });
+  }
+  const ph = addLesson('PH', st.classes.map(c => c.id), []);
+  st.placements[ph.id + '#0'] = { d: 0, s: 0, locked: true, len: 1 };
+  // 1M1S: Selasa waktu 1-2, semua kelas
+  const ms = addLesson('MS', st.classes.map(c => c.id), [], { doubles: 1 });
+  st.placements[ms.id + '#0'] = { d: 1, s: 0, locked: true, len: 2 };
+  // Koko: Rabu jam terakhir (13:10-14:10), Tahun 4-6
+  const koko = addLesson('KOKO', st.classes.filter(c => c.groupId === 'g46').map(c => c.id), [], { doubles: 1 });
+  st.placements[koko.id + '#0'] = { d: 2, s: 11, locked: true, len: 2 };
+  return st;
+}
+
+function groupDaySlots(st, groupId, d) {
+  const g = st.groups.find(x => x.id === groupId);
+  if (!g) return [];
+  const out = [];
+  for (let s = 0; s < st.slots.length && out.length < (g.periods[d] || 0); s++) if (!g.rehat.includes(s)) out.push(s);
+  return out;
+}
+
+/* Kad: cardId = lessonId#k, kad berganda dahulu (len 2) */
+function lessonCards(st) {
+  const cards = [];
+  for (const l of st.lessons) {
+    const dbl = Math.min(l.doubles || 0, Math.floor(l.perWeek / 2));
+    const n = dbl + (l.perWeek - 2 * dbl);
+    for (let k = 0; k < n; k++) {
+      cards.push({ id: l.id + '#' + k, lessonId: l.id, len: k < dbl ? 2 : 1, classIds: l.classIds, teacherIds: l.teacherIds, subjectId: l.subjectId });
+    }
+  }
+  return cards;
+}
+
+function cleanPlacements(st) {
+  const cards = new Map(lessonCards(st).map(c => [c.id, c]));
+  for (const [id, p] of Object.entries(st.placements)) {
+    const c = cards.get(id);
+    if (!c || p.d >= st.days.length || p.s + c.len > st.slots.length) delete st.placements[id];
+    else p.len = c.len;
+  }
+}
+
+function migrate(st) {
+  const base = defaultState();
+  for (const k of Object.keys(base)) if (st[k] === undefined) st[k] = base[k];
+  st.teachers.forEach(t => { t.unavailable = t.unavailable || []; t.subjects = t.subjects || []; });
+  st.lessons.forEach(l => { l.teacherIds = l.teacherIds || []; l.doubles = l.doubles || 0; });
+  return st;
+}
+
+const Store = {
+  state: null,
+  load() {
+    try {
+      const raw = localStorage.getItem(STORE_KEY);
+      this.state = raw ? migrate(JSON.parse(raw)) : buildSeedState();
+    } catch (e) {
+      console.error(e);
+      this.state = buildSeedState();
+    }
+    return this.state;
+  },
+  save() {
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(this.state)); }
+    catch (e) { console.error(e); if (typeof toast === 'function') toast('Gagal simpan: ' + e.message, 'err'); }
+  },
+  commit(fn) {
+    if (fn) fn(this.state);
+    cleanPlacements(this.state);
+    this.save();
+    if (typeof App !== 'undefined') App.render();
+  },
+  replace(st) { this.state = migrate(st); cleanPlacements(this.state); this.save(); },
+};

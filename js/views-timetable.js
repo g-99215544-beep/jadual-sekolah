@@ -1,0 +1,247 @@
+'use strict';
+/* Paparan jadual (kelas / guru / induk), seret & lepas, penjana, cetak */
+const TT = { mode: 'class', id: null, master: 'teacher', sel: null };
+
+function placedList(st) {
+  const cards = new Map(lessonCards(st).map(c => [c.id, c]));
+  const list = [];
+  for (const [id, p] of Object.entries(st.placements)) { const c = cards.get(id); if (c) list.push({ c, p }); }
+  return { cards, list };
+}
+
+function clashIds(st) { return new Set(auditPlacements(st).clashes.flat()); }
+
+function cardHtml(x, kind, clash) {
+  const sb = subj(x.c.subjectId) || { code: '?', color: '#ddd' };
+  const other = kind === 'class' ? teacherShorts(x.c.teacherIds) : classNames(x.c.classIds);
+  return `<div class="card ${TT.sel === x.c.id ? 'sel' : ''} ${clash ? 'clash' : ''}" style="background:${sb.color}" draggable="true" data-card="${x.c.id}" data-act="ttSel" title="${esc(sb.name + ' · ' + classNames(x.c.classIds) + ' · ' + teacherShorts(x.c.teacherIds))}">
+    <div class="s">${esc(sb.code)}${x.p.locked ? ' <span class="lockico">🔒</span>' : ''}</div><div class="x">${esc(other)}</div></div>`;
+}
+
+function moveTargets(st, cardId) {
+  const g = new Grid(st);
+  const pl = { ...st.placements };
+  delete pl[cardId];
+  g.loadAll(pl);
+  const card = g.cardById.get(cardId), out = {};
+  if (!card) return out;
+  for (let d = 0; d < g.nd; d++) for (let s = 0; s < g.ns; s++) {
+    const conf = g.check(card, d, s);
+    if (conf) out[d + '-' + s] = conf.length ? 'bad' : 'ok';
+  }
+  return out;
+}
+
+function entityGrid(kind, id, interactive) {
+  const st = S();
+  const { list } = placedList(st);
+  const mine = list.filter(x => (kind === 'class' ? x.c.classIds : x.c.teacherIds).includes(id));
+  const start = {}, cover = {};
+  mine.forEach(x => {
+    (start[x.p.d + '-' + x.p.s] = start[x.p.d + '-' + x.p.s] || []).push(x);
+    for (let k = 1; k < x.p.len; k++) cover[x.p.d + '-' + (x.p.s + k)] = true;
+  });
+  const g = kind === 'class' ? group(klass(id)?.groupId) : null;
+  const clash = interactive ? clashIds(st) : new Set();
+  const tg = interactive && TT.sel ? moveTargets(st, TT.sel) : {};
+  const head = `<tr><th class="day"></th>${st.slots.map((x, i) => `<th>${i + 1}<br><span class="muted" style="font-weight:400">${x.start}</span></th>`).join('')}</tr>`;
+  const rows = st.days.map((day, d) => {
+    const valid = g ? new Set(groupDaySlots(st, g.id, d)) : null;
+    let tds = '';
+    for (let s = 0; s < st.slots.length; s++) {
+      const key = d + '-' + s;
+      if (cover[key] && !start[key]) continue;
+      const t = tg[key] ? ' tgt-' + tg[key] : '';
+      const at = `data-d="${d}" data-s="${s}" data-act="ttCell"`;
+      if (start[key]) {
+        const len = Math.max(...start[key].map(x => x.p.len));
+        tds += `<td class="cell${t}" colspan="${len}" ${at}>${start[key].map(x => cardHtml(x, kind, clash.has(x.c.id) || start[key].length > 1)).join('')}</td>`;
+        s += len - 1;
+      } else if (g && g.rehat.includes(s) && s < Math.max(...groupDaySlots(st, g.id, d), -1)) {
+        tds += `<td class="rehat">REHAT</td>`;
+      } else if (valid && !valid.has(s)) {
+        tds += `<td class="off"></td>`;
+      } else {
+        tds += `<td class="cell${t}" ${at}></td>`;
+      }
+    }
+    return `<tr><th class="day">${esc(day.name)}</th>${tds}</tr>`;
+  }).join('');
+  return `<table class="tt">${head}${rows}</table>`;
+}
+
+function masterGrid(kind) {
+  const st = S();
+  const { list } = placedList(st);
+  const ents = kind === 'teacher' ? [...st.teachers].sort((a, b) => a.short.localeCompare(b.short)) : st.classes;
+  const head1 = `<tr><th></th>${st.days.map(d => `<th colspan="${st.slots.length}">${esc(d.name)}</th>`).join('')}</tr>`;
+  const head2 = `<tr><th>${kind === 'teacher' ? 'Guru' : 'Kelas'}</th>${st.days.map(() => st.slots.map((_, i) => `<th>${i + 1}</th>`).join('')).join('')}</tr>`;
+  const rows = ents.map(e => {
+    const at = {};
+    list.forEach(x => {
+      if (!(kind === 'teacher' ? x.c.teacherIds : x.c.classIds).includes(e.id)) return;
+      for (let k = 0; k < x.p.len; k++) at[x.p.d + '-' + (x.p.s + k)] = x;
+    });
+    const cells = st.days.map((_, d) => st.slots.map((__, s) => {
+      const x = at[d + '-' + s];
+      if (!x) return '<td></td>';
+      const sb = subj(x.c.subjectId) || { code: '?', color: '#ddd' };
+      const txt = kind === 'teacher' ? classNames(x.c.classIds).replace('Semua kelas', 'PH').replace(' ', '') : sb.code;
+      return `<td title="${esc(sb.code + ' ' + classNames(x.c.classIds))}"><div style="background:${sb.color}">${esc(txt)}</div></td>`;
+    }).join('')).join('');
+    const label = kind === 'teacher' ? e.short : e.name;
+    return `<tr><th class="name"><a href="#" data-act="ttOpen" data-k="${kind}" data-id="${e.id}">${esc(label)}</a></th>${cells}</tr>`;
+  }).join('');
+  return `<table class="tt master">${head1}${head2}${rows}</table>`;
+}
+
+VIEWS.tt = () => {
+  const st = S();
+  const cards = lessonCards(st);
+  const placed = cards.filter(c => st.placements[c.id]).length;
+  if (TT.mode === 'class' && !klass(TT.id)) TT.id = st.classes[0]?.id;
+  if (TT.mode === 'teacher' && !teacher(TT.id)) TT.id = [...st.teachers].sort((a, b) => a.short.localeCompare(b.short))[0]?.id;
+  const nClash = auditPlacements(st).clashes.length;
+  let picker = '', body = '';
+  if (TT.mode === 'master') {
+    picker = `<select data-chg="ttMaster"><option value="teacher" ${TT.master === 'teacher' ? 'selected' : ''}>Induk mengikut guru</option><option value="class" ${TT.master === 'class' ? 'selected' : ''}>Induk mengikut kelas</option></select>`;
+    body = `<div class="scroll">${masterGrid(TT.master)}</div>`;
+  } else {
+    const ents = TT.mode === 'class' ? st.classes.map(c => [c.id, c.name]) : [...st.teachers].sort((a, b) => a.short.localeCompare(b.short)).map(t => [t.id, t.short + ' – ' + t.name]);
+    picker = `<select data-chg="ttPick">${ents.map(([id, n]) => `<option value="${id}" ${id === TT.id ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>`;
+    if (TT.id) {
+      const mineUnplaced = cards.filter(c => !st.placements[c.id] && (TT.mode === 'class' ? c.classIds : c.teacherIds).includes(TT.id));
+      const info = TT.mode === 'class'
+        ? `Guru kelas: ${esc(teacher(klass(TT.id).classTeacher)?.short || '–')} · ${classLoad(TT.id)} waktu`
+        : `Beban: ${teacherLoad(TT.id)} waktu seminggu`;
+      body = `<p class="muted">${info}</p>${selBar()}<div class="scroll">${entityGrid(TT.mode, TT.id, true)}</div>
+        <div class="box unplaced"><b>Belum diletak (${mineUnplaced.length})</b><br>
+        ${mineUnplaced.map(c => cardHtml({ c, p: { locked: false } }, TT.mode, false)).join('') || '<span class="muted">Tiada</span>'}</div>
+        <p class="muted">Klik kad untuk memilih, kemudian klik petak hijau untuk memindah (atau seret &amp; lepas). Petak kuning bertindih: anda akan ditanya sama ada kad lain dikeluarkan.</p>`;
+    }
+  }
+  return `<h1>Jadual Waktu</h1>
+  <p class="muted">${placed}/${cards.length} kad diletak ${placed === cards.length ? '· lengkap ✓' : ''} ${nClash ? `· <span class="err">${nClash} pertindihan</span>` : ''}</p>
+  <div class="row">
+    <button class="btn ${TT.mode === 'class' ? 'on' : ''}" data-act="ttMode" data-m="class">Kelas</button>
+    <button class="btn ${TT.mode === 'teacher' ? 'on' : ''}" data-act="ttMode" data-m="teacher">Guru</button>
+    <button class="btn ${TT.mode === 'master' ? 'on' : ''}" data-act="ttMode" data-m="master">Induk</button>
+    ${picker}
+    <button class="btn go" data-act="generate">⚡ Jana Automatik</button>
+    <button class="btn" data-act="clearTT">Kosongkan</button>
+  </div>${body}`;
+};
+
+function selBar() {
+  if (!TT.sel) return '';
+  const st = S();
+  const c = lessonCards(st).find(x => x.id === TT.sel);
+  if (!c) { TT.sel = null; return ''; }
+  const p = st.placements[c.id];
+  return `<div class="box row"><b>Dipilih:</b> ${esc(subj(c.subjectId)?.code)} · ${esc(classNames(c.classIds))} · ${esc(teacherShorts(c.teacherIds))} ${c.len > 1 ? '(berganda)' : ''}
+    <span class="grow"></span>
+    ${p ? `<button class="btn sm" data-act="ttLock">${p.locked ? 'Buka kunci' : 'Kunci'}</button><button class="btn sm" data-act="ttUnplace">Keluarkan</button>` : ''}
+    <button class="btn sm" data-act="ttDesel">Batal pilih</button></div>`;
+}
+
+ACTS.ttMode = el => { TT.mode = el.dataset.m; TT.sel = null; TT.id = null; App.render(); };
+CHG.ttPick = el => { TT.id = el.value; TT.sel = null; App.render(); };
+CHG.ttMaster = el => { TT.master = el.value; App.render(); };
+ACTS.ttOpen = (el, ev) => { ev.preventDefault(); TT.mode = el.dataset.k; TT.id = el.dataset.id; App.render(); };
+ACTS.ttSel = el => { TT.sel = TT.sel === el.dataset.card ? null : el.dataset.card; App.render(); };
+ACTS.ttDesel = () => { TT.sel = null; App.render(); };
+ACTS.ttLock = () => Store.commit(st => { const p = st.placements[TT.sel]; if (p) p.locked = !p.locked; });
+ACTS.ttUnplace = () => { const id = TT.sel; TT.sel = null; Store.commit(st => { delete st.placements[id]; }); };
+ACTS.ttCell = el => ttMoveTo(Number(el.dataset.d), Number(el.dataset.s));
+
+function ttMoveTo(d, s) {
+  const id = TT.sel;
+  if (!id) return;
+  const st = S();
+  const g = new Grid(st);
+  const pl = { ...st.placements };
+  delete pl[id];
+  g.loadAll(pl);
+  const card = g.cardById.get(id);
+  const conf = g.check(card, d, s);
+  if (!conf) return toast('Slot tidak sah untuk kad ini (rehat, luar waktu, guru tidak boleh, atau had sehari).', 'err');
+  if (conf.length) {
+    if (conf.some(x => st.placements[x]?.locked)) return toast('Bertindih dengan kad berkunci.', 'err');
+    if (!confirm(`Bertindih dengan ${conf.length} kad. Keluarkan kad itu dan letak kad ini di sini?`)) return;
+  }
+  TT.sel = null;
+  Store.commit(st2 => {
+    conf.forEach(x => delete st2.placements[x]);
+    st2.placements[id] = { d, s, locked: !!st2.placements[id]?.locked, len: card.len };
+  });
+}
+
+/* ---------- Penjana ---------- */
+let GEN_RUN = null;
+ACTS.generate = () => {
+  openModal('Jana Jadual Automatik', `
+    <p>Penjana meletakkan semua kad tanpa pertindihan guru/kelas, mengikut rehat, waktu guru tidak boleh mengajar, had subjek sehari dan kad berkunci.</p>
+    <label class="chk"><input type="checkbox" id="g-keep"> Kekalkan penempatan sedia ada (hanya isi yang belum diletak)</label><br>
+    <label>Had lelaran <input type="number" id="g-max" value="60000" style="width:100px"></label>
+    <div class="progress" style="margin-top:12px"><div id="g-bar"></div></div><p id="g-msg" class="muted"></p>`,
+    `<button class="btn" data-act="genCancel">Tutup</button><button class="btn go" id="g-run" data-act="genRun">Mula</button>`);
+};
+ACTS.genRun = () => {
+  $('#g-run').disabled = true;
+  const st = S();
+  const t0 = Date.now();
+  GEN_RUN = runGenerator(st, { keep: $('#g-keep').checked, maxIter: Number($('#g-max').value) || 60000 }, pr => {
+    $('#g-bar').style.width = (pr.placed / pr.total * 100) + '%';
+    $('#g-msg').textContent = `${pr.placed}/${pr.total} kad · lelaran ${pr.it}`;
+  }, res => {
+    GEN_RUN = null;
+    Store.commit(s => { s.placements = res.placements; });
+    closeModal();
+    const sec = ((Date.now() - t0) / 1000).toFixed(1);
+    if (res.placed === res.total) toast(`Siap: ${res.placed}/${res.total} kad diletak (${sec} s)`, 'ok');
+    else toast(`${res.placed}/${res.total} kad diletak. ${res.total - res.placed} belum: semak kekangan atau cuba lagi.`, 'err');
+  });
+};
+ACTS.genCancel = () => { if (GEN_RUN) { GEN_RUN.cancel(); GEN_RUN = null; toast('Dibatalkan'); } closeModal(); };
+
+/* ---------- Cetak ---------- */
+function printPages(html) {
+  $('#print-area').innerHTML = html;
+  setTimeout(() => window.print(), 50);
+}
+function printTimetables(kind, ids) {
+  const st = S();
+  printPages(ids.map(id => {
+    const title = kind === 'class'
+      ? `Jadual Waktu Kelas ${esc(klass(id).name)} <span style="font-weight:400">· Guru kelas: ${esc(teacher(klass(id).classTeacher)?.name || '-')}</span>`
+      : `Jadual Waktu ${esc(teacher(id).name)} (${esc(teacher(id).short)}) <span style="font-weight:400">· ${teacherLoad(id)} waktu seminggu</span>`;
+    return `<div class="page"><h2>${title}</h2><div class="muted">${esc(st.school.name)} · ${st.school.year}</div>${entityGrid(kind, id, false)}</div>`;
+  }).join(''));
+}
+function printMaster(kind) {
+  const st = S();
+  printPages(`<div class="page"><h2>Jadual Induk (${kind === 'teacher' ? 'Guru' : 'Kelas'})</h2><div class="muted">${esc(st.school.name)} · ${st.school.year}</div>${masterGrid(kind)}</div>`);
+}
+
+VIEWS.print = () => {
+  const st = S();
+  return `<h1>Cetak</h1><p class="muted">Cetakan A4 melintang, satu jadual satu halaman. Dalam dialog cetak, hidupkan "Background graphics" untuk warna.</p>
+  <div class="box row">
+    <button class="btn pri" data-act="prAll" data-k="class">Semua jadual kelas</button>
+    <button class="btn pri" data-act="prAll" data-k="teacher">Semua jadual guru</button>
+    <button class="btn" data-act="prMaster" data-k="teacher">Jadual induk guru</button>
+    <button class="btn" data-act="prMaster" data-k="class">Jadual induk kelas</button>
+  </div>
+  <div class="box row">
+    <select id="pr-one">${st.classes.map(c => `<option value="class|${c.id}">Kelas ${esc(c.name)}</option>`).join('')}
+      ${[...st.teachers].sort((a, b) => a.short.localeCompare(b.short)).map(t => `<option value="teacher|${t.id}">Guru ${esc(t.short)}</option>`).join('')}</select>
+    <button class="btn" data-act="prOne">Cetak satu</button>
+  </div>`;
+};
+ACTS.prAll = el => {
+  const st = S();
+  printTimetables(el.dataset.k, el.dataset.k === 'class' ? st.classes.map(c => c.id)
+    : [...st.teachers].sort((a, b) => a.short.localeCompare(b.short)).filter(t => teacherLoad(t.id)).map(t => t.id));
+};
+ACTS.prMaster = el => printMaster(el.dataset.k);
+ACTS.prOne = () => { const [k, id] = $('#pr-one').value.split('|'); printTimetables(k, [id]); };

@@ -1,0 +1,105 @@
+* { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, "Segoe UI", Roboto, sans-serif; font-size: 14px; color: #1f2937; background: #f1f5f9; }
+button, input, select, textarea { font: inherit; }
+a { color: #1d4ed8; }
+
+.top { background: #0f1f3d; color: #fff; padding: 12px 16px 0; }
+.brand { display: flex; gap: 10px; align-items: center; }
+.logo { background: #f97316; width: 40px; height: 40px; border-radius: 8px; display: grid; place-items: center; font-weight: 700; }
+.title { font-weight: 700; font-size: 17px; }
+.sub { font-size: 12px; opacity: .8; }
+nav { display: flex; flex-wrap: wrap; gap: 4px; padding: 10px 0; }
+nav a { color: #fff; text-decoration: none; padding: 7px 12px; border-radius: 8px; }
+nav a:hover { background: rgba(255,255,255,.1); }
+nav a.on { background: #fff; color: #0f1f3d; font-weight: 600; }
+
+main { padding: 16px; max-width: 1500px; margin: 0 auto; }
+h1 { font-size: 22px; margin: 4px 0 4px; }
+h2 { font-size: 17px; margin: 18px 0 8px; }
+.muted { color: #64748b; }
+.box { background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px; margin: 12px 0; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.grow { flex: 1; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.stat { background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px; }
+.stat b { display: block; font-size: 24px; }
+
+.btn { border: 1px solid #cbd5e1; background: #fff; border-radius: 8px; padding: 7px 12px; cursor: pointer; }
+.btn:hover { background: #f8fafc; }
+.btn.pri { background: #2563eb; border-color: #2563eb; color: #fff; }
+.btn.go { background: #16a34a; border-color: #16a34a; color: #fff; }
+.btn.bad { background: #dc2626; border-color: #dc2626; color: #fff; }
+.btn.on { background: #1d4ed8; border-color: #1d4ed8; color: #fff; }
+.btn.sm { padding: 3px 8px; font-size: 12px; }
+input[type=text], input[type=number], input[type=time], input[type=date], input[type=tel], select, textarea { border: 1px solid #cbd5e1; border-radius: 6px; padding: 6px 8px; background: #fff; }
+input[type=number] { width: 70px; }
+label.chk { display: inline-flex; gap: 4px; align-items: center; margin: 2px 8px 2px 0; }
+
+table.t { border-collapse: collapse; width: 100%; background: #fff; }
+table.t th, table.t td { border: 1px solid #e2e8f0; padding: 5px 7px; text-align: left; vertical-align: top; }
+table.t th { background: #f8fafc; font-weight: 600; }
+table.t td.num, table.t th.num { text-align: right; }
+.scroll { overflow-x: auto; }
+.warn { color: #b45309; }
+.err { color: #b91c1c; }
+.ok { color: #15803d; }
+.pill { display: inline-block; padding: 1px 7px; border-radius: 10px; font-size: 12px; background: #e2e8f0; margin: 1px; }
+
+/* Jadual */
+table.tt { border-collapse: collapse; background: #fff; table-layout: fixed; }
+table.tt th, table.tt td { border: 1px solid #cbd5e1; padding: 2px; font-size: 12px; text-align: center; }
+table.tt th { background: #f1f5f9; }
+table.tt th.day { width: 70px; }
+table.tt td.cell { width: 78px; height: 46px; }
+table.tt td.rehat { background: repeating-linear-gradient(45deg, #f8fafc, #f8fafc 5px, #e2e8f0 5px, #e2e8f0 10px); color: #64748b; font-size: 11px; }
+table.tt td.off { background: #e5e7eb; }
+table.tt td.tgt-ok { outline: 3px solid #22c55e; outline-offset: -3px; cursor: pointer; }
+table.tt td.tgt-bad { outline: 2px dashed #f59e0b; outline-offset: -3px; }
+.card { border-radius: 5px; padding: 3px; cursor: grab; height: 100%; min-height: 38px; line-height: 1.2; border: 1px solid rgba(0,0,0,.12); }
+.card.sel { outline: 3px solid #1d4ed8; }
+.card .s { font-weight: 700; }
+.card .x { font-size: 10px; opacity: .85; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card.clash { box-shadow: inset 0 0 0 2px #dc2626; }
+table.master td { width: 26px; height: 22px; font-size: 10px; padding: 0; }
+table.master td div { border-radius: 3px; height: 100%; display: flex; align-items: center; justify-content: center; }
+table.master th.name { text-align: left; white-space: nowrap; }
+.unplaced .card { display: inline-block; width: 90px; margin: 3px; vertical-align: top; }
+.lockico { font-size: 10px; }
+
+/* Matriks */
+table.matrix td { cursor: pointer; min-width: 70px; }
+table.matrix td:hover { background: #eff6ff; }
+table.matrix td.none { background: #fafafa; }
+
+/* Grid tidak boleh mengajar */
+table.unav td { width: 26px; height: 22px; cursor: pointer; border: 1px solid #cbd5e1; }
+table.unav td.x { background: #fca5a5; }
+
+/* Modal & toast */
+.modal-bg { position: fixed; inset: 0; background: rgba(15,23,42,.45); display: grid; place-items: center; z-index: 50; padding: 10px; }
+.modal { background: #fff; border-radius: 12px; width: min(760px, 100%); max-height: 92vh; overflow: auto; padding: 16px; }
+.modal h3 { margin: 0 0 10px; }
+.modal .foot { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
+.hidden { display: none !important; }
+#toasts { position: fixed; bottom: 16px; right: 16px; display: flex; flex-direction: column; gap: 6px; z-index: 60; }
+.toast { background: #0f172a; color: #fff; padding: 9px 14px; border-radius: 8px; max-width: 360px; }
+.toast.err { background: #b91c1c; }
+.toast.ok { background: #15803d; }
+.progress { height: 10px; background: #e2e8f0; border-radius: 6px; overflow: hidden; }
+.progress div { height: 100%; background: #16a34a; width: 0; }
+#print-area { display: none; }
+
+@media print {
+  @page { size: A4 landscape; margin: 8mm; }
+  body { background: #fff; }
+  .top, main, #toasts, .modal-bg { display: none !important; }
+  #print-area { display: block; }
+  .page { page-break-after: always; }
+  .page:last-child { page-break-after: auto; }
+  .page h2 { margin: 0 0 4px; font-size: 16px; }
+  table.tt { width: 100%; }
+  table.tt td.cell { height: 52px; width: auto; }
+  .card { cursor: default; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  table.master td div, table.tt td.rehat { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  table.master td { width: auto; }
+}
