@@ -72,7 +72,7 @@ function entityGrid(kind, id, interactive, vertical) {
       return { html: () => `<td class="cell${t}" ${at}></td>` };
     });
   });
-  const time = (x, i) => `${i + 1}<br><span class="muted" style="font-weight:400">${x.start}</span>`;
+  const time = (x, i) => `${i + 1}<br><span class="muted" style="font-weight:400">${x.start}${interactive ? '' : '<br>' + x.end}</span>`;
   if (vertical) {
     const head = `<tr><th class="day"></th>${st.days.map(day => `<th>${esc(day.name.slice(0, 3))}</th>`).join('')}</tr>`;
     const rows = slots.map((x, s) => `<tr><th class="day">${time(x, s)}</th>${st.days.map((_, d) => cell[d][s] ? cell[d][s].html('rowspan') : '').join('')}</tr>`).join('');

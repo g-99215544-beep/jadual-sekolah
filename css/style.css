@@ -134,6 +134,8 @@ table.tt.vert td.rehat { height: 22px; }
   table.tt { width: 100%; }
   table.tt td.cell { height: 52px; width: auto; }
   .card { cursor: default; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .lockico { display: none; }
+  .card .x { white-space: normal; font-size: 10px; }
   table.master td div, table.tt td.rehat { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   table.master td { width: auto; }
 }
