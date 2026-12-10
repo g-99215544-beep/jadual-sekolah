@@ -81,6 +81,9 @@ VIEWS.settings = () => {
     <button class="btn" data-act="regenSlots">Jana semula slot kumpulan</button>
   </div>
   ${slotTables}
+  <h2>Guru</h2>
+  <label>Maksimum waktu mengajar berturut-turut <input type="number" min="0" value="${st.teachRules.maxConsecutive}" data-chg="maxRun"></label>
+  <span class="muted">0 = tiada had. Waktu bersambung tanpa ruang kosong dikira berturut.</span>
   <h2>Relief</h2>
   <label>Had relief seorang guru sehari <input type="number" value="${st.reliefSettings.maxPerDay}" data-chg="reliefMax"></label>`;
 };
@@ -93,6 +96,7 @@ CHG.rehat = el => Store.commit(st => {
 });
 CHG.groupName = el => Store.commit(st => { st.groups.find(x => x.id === el.dataset.g).name = el.value; });
 CHG.groupPeriods = el => Store.commit(st => { st.groups.find(x => x.id === el.dataset.g).periods[el.dataset.i] = Number(el.value); });
+CHG.maxRun = el => Store.commit(st => { st.teachRules.maxConsecutive = Math.max(0, Number(el.value) || 0); });
 CHG.reliefMax = el => Store.commit(st => { st.reliefSettings.maxPerDay = Number(el.value) || 1; });
 ACTS.regenSlots = () => {
   const n = Number($('#gen-n').value), m = Number($('#gen-m').value);

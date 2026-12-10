@@ -21,6 +21,8 @@ class Grid {
     // Peraturan subjek (cth PJ): hari dibenarkan & mesti tamat sebelum masa tertentu
     this.rule = new Map(st.subjects.filter(x => (x.days && x.days.length) || x.endBy)
       .map(x => [x.id, { days: x.days && x.days.length ? new Set(x.days) : null, endBy: x.endBy ? toMin(x.endBy) : Infinity }]));
+    // Had waktu mengajar berturut-turut (tanpa rehat) seorang guru; 0 = tiada had
+    this.maxRun = (Number(st.teachRules && st.teachRules.maxConsecutive) || 0) * 30;
     this.tmax = new Map(st.teachers.map(t => [t.id, Number(t.maxPerDay) || 0]));
     const perLesson = {};
     this.cards.forEach(c => { perLesson[c.lessonId] = (perLesson[c.lessonId] || 0) + 1; });
@@ -66,9 +68,24 @@ class Grid {
       if ((this.unav.get(tid) || []).some(u => u.d === d && u.from < sp[1] && sp[0] < u.to)) return null;
       const max = this.tmax.get(tid);
       if (max && (this.tday.get(tid + '|' + d) || 0) - (same ? card.len : 0) + card.len > max) return null;
-      for (const e of this.T.get(tid + '|' + d) || []) if (e.id !== card.id && e.from < sp[1] && sp[0] < e.to) conf.add(e.id);
+      const es = (this.T.get(tid + '|' + d) || []).filter(e => e.id !== card.id);
+      for (const e of es) if (e.from < sp[1] && sp[0] < e.to) conf.add(e.id);
+      if (this.maxRun && this.runLength(es, sp) > this.maxRun) return null;
     }
     return [...conf];
+  }
+
+  /* Panjang blok mengajar bersambung (minit) jika selang sp ditambah */
+  runLength(es, sp) {
+    let a = sp[0], b = sp[1], grew = true;
+    while (grew) {
+      grew = false;
+      for (const e of es) {
+        if (e.to === a) { a = e.from; grew = true; }
+        else if (e.from === b) { b = e.to; grew = true; }
+      }
+    }
+    return b - a;
   }
 
   place(card, d, s, locked) {

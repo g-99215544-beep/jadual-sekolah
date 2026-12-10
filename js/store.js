@@ -151,6 +151,7 @@ function defaultState() {
     placements: {},
     relief: {},
     reliefSettings: { maxPerDay: 2 },
+    teachRules: { maxConsecutive: 5 }, // guru tidak boleh mengajar 6 waktu berturut-turut (keputusan pengguna 10 Dis)
   };
 }
 

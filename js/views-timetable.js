@@ -117,7 +117,7 @@ VIEWS.tt = () => {
   const placed = cards.filter(c => st.placements[c.id]).length;
   if (TT.mode === 'class' && !klass(TT.id)) TT.id = st.classes[0]?.id;
   if (TT.mode === 'teacher' && !teacher(TT.id)) TT.id = [...st.teachers].sort((a, b) => a.short.localeCompare(b.short))[0]?.id;
-  const nClash = auditPlacements(st).clashes.length;
+  const au = auditPlacements(st), nClash = au.clashes.length, nInvalid = au.invalid.length;
   let picker = '', body = '';
   if (TT.mode === 'master') {
     picker = `<select data-chg="ttMaster"><option value="teacher" ${TT.master === 'teacher' ? 'selected' : ''}>Induk mengikut guru</option><option value="class" ${TT.master === 'class' ? 'selected' : ''}>Induk mengikut kelas</option></select>`;
@@ -137,7 +137,8 @@ VIEWS.tt = () => {
     }
   }
   return `<h1>Jadual Waktu</h1>
-  <p class="muted">${placed}/${cards.length} kad diletak ${placed === cards.length ? '· lengkap ✓' : ''} ${nClash ? `· <span class="err">${nClash} pertindihan</span>` : ''}</p>
+  <p class="muted">${placed}/${cards.length} kad diletak ${placed === cards.length ? '· lengkap ✓' : ''} ${nClash ? `· <span class="err">${nClash} pertindihan</span>` : ''}
+    ${nInvalid ? `· <span class="err">${nInvalid} kad melanggar peraturan (hari/masa subjek, waktu berturut guru, rehat). Tekan Jana Automatik.</span>` : ''}</p>
   <div class="row">
     <button class="btn ${TT.mode === 'class' ? 'on' : ''}" data-act="ttMode" data-m="class">Kelas</button>
     <button class="btn ${TT.mode === 'teacher' ? 'on' : ''}" data-act="ttMode" data-m="teacher">Guru</button>
