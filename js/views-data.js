@@ -153,14 +153,23 @@ ACTS.syncLessons = () => { let n; Store.commit(st => { n = syncLessonsFromCurric
 
 /* ---------- Subjek ---------- */
 VIEWS.subjects = () => `<h1>Subjek</h1>
-  <div class="scroll"><table class="t"><tr><th>Kod</th><th>Nama</th><th>Warna</th><th class="num">Pelajaran</th><th></th></tr>
+  <p class="muted">Hari dibenarkan & "Tamat sebelum" dikunci semasa jana dan pindah kad. Kosongkan untuk tiada had.</p>
+  <div class="scroll"><table class="t"><tr><th>Kod</th><th>Nama</th><th>Warna</th><th>Hari dibenarkan</th><th>Tamat sebelum</th><th class="num">Pelajaran</th><th></th></tr>
   ${S().subjects.map(s => `<tr><td><input type="text" size="8" value="${esc(s.code)}" data-chg="subj" data-id="${s.id}" data-k="code"></td>
     <td><input type="text" size="40" value="${esc(s.name)}" data-chg="subj" data-id="${s.id}" data-k="name"></td>
     <td><input type="color" value="${s.color}" data-chg="subj" data-id="${s.id}" data-k="color"></td>
+    <td style="white-space:nowrap">${S().days.map((d, i) => `<label class="chk"><input type="checkbox" ${(s.days || []).includes(i) ? 'checked' : ''} data-chg="subjDay" data-id="${s.id}" data-i="${i}">${esc(d.name.slice(0, 3))}</label>`).join(' ')}</td>
+    <td><input type="time" value="${s.endBy || ''}" data-chg="subj" data-id="${s.id}" data-k="endBy"></td>
     <td class="num">${S().lessons.filter(l => l.subjectId === s.id).length}</td>
     <td><button class="btn sm bad" data-act="delSubj" data-id="${s.id}">Padam</button></td></tr>`).join('')}
   </table></div><p><button class="btn pri" data-act="addSubj">+ Tambah subjek</button></p>`;
 CHG.subj = el => Store.commit(st => { st.subjects.find(x => x.id === el.dataset.id)[el.dataset.k] = el.value; });
+CHG.subjDay = el => Store.commit(st => {
+  const s = st.subjects.find(x => x.id === el.dataset.id), i = Number(el.dataset.i);
+  const set = new Set(s.days || []);
+  el.checked ? set.add(i) : set.delete(i);
+  s.days = [...set].sort();
+});
 ACTS.addSubj = () => Store.commit(st => { st.subjects.push({ id: uid('s'), code: 'BARU', name: 'Subjek baharu', color: '#cbd5e1' }); });
 ACTS.delSubj = el => {
   const id = el.dataset.id;

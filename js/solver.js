@@ -18,6 +18,9 @@ class Grid {
       const [d, s] = k.split('-').map(Number), x = st.slots[s];
       return x ? { d, from: toMin(x.start), to: toMin(x.end) } : null;
     }).filter(Boolean)]));
+    // Peraturan subjek (cth PJ): hari dibenarkan & mesti tamat sebelum masa tertentu
+    this.rule = new Map(st.subjects.filter(x => (x.days && x.days.length) || x.endBy)
+      .map(x => [x.id, { days: x.days && x.days.length ? new Set(x.days) : null, endBy: x.endBy ? toMin(x.endBy) : Infinity }]));
     this.tmax = new Map(st.teachers.map(t => [t.id, Number(t.maxPerDay) || 0]));
     const perLesson = {};
     this.cards.forEach(c => { perLesson[c.lessonId] = (perLesson[c.lessonId] || 0) + 1; });
@@ -45,6 +48,8 @@ class Grid {
     if (d < 0 || d >= this.nd || s < 0) return null;
     const sp = this.spanOf(card, s);
     if (!sp) return null;
+    const ru = this.rule.get(card.subjectId);
+    if (ru && ((ru.days && !ru.days.has(d)) || sp[1] > ru.endBy)) return null;
     const cur = this.pos[card.id];
     const same = cur && cur.d === d;
     if ((this.lday.get(card.lessonId + '|' + d) || 0) - (same ? 1 : 0) + 1 > this.cap.get(card.lessonId)) return null;
@@ -162,6 +167,7 @@ function* generateTimetable(st, opts = {}) {
   const queue = g.cards.filter(c => !g.pos[c.id]).sort((a, b) => (nOpts.get(a.id) - weight(a)) - (nOpts.get(b.id) - weight(b)));
   const failed = [];
   const tabu = new Map();
+  const tries = new Map(); // kad yang asyik menolak kad lain = kekangan mustahil; ketepikan supaya kad lain tetap diletak
   const maxIt = opts.maxIter || 60000;
   const total = g.cards.length;
   let it = 0;
@@ -187,7 +193,7 @@ function* generateTimetable(st, opts = {}) {
     }
     if (best) {
       g.place(card, best.d, best.s, false);
-    } else if (ej) {
+    } else if (ej && (tries.set(card.id, (tries.get(card.id) || 0) + 1), tries.get(card.id) <= 60)) {
       for (const id of ej.conf) {
         const p = g.pos[id];
         tabu.set(id + '@' + p.d + '-' + p.s, it + 40 + Math.floor(Math.random() * 40));

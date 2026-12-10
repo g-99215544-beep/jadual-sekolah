@@ -1,7 +1,7 @@
 'use strict';
 /* Model data, data JADUAL B 2027, Store (localStorage) */
 const STORE_KEY = 'jadualSK.v1';
-const SEED_VERSION = 4; // naikkan bila data asal (buildSeedState) berubah
+const SEED_VERSION = 5; // naikkan bila data asal (buildSeedState) berubah
 
 function uid(p) { return (p || 'id') + '_' + Math.random().toString(36).slice(2, 9); }
 
@@ -43,6 +43,11 @@ const SUBJECTS_2027 = [
   ['KOKO', 'KOKO', 'Kokurikulum', '#fde68a'],
   ['YS', 'YASIN', 'Bacaan Yasin', '#e9d5ff'],
 ];
+
+// Peraturan subjek: days = indeks hari dibenarkan (0 = Isnin), endBy = mesti tamat sebelum/pada masa ini
+const SUBJECT_RULES_2027 = {
+  PJ: { days: [1, 2, 3, 4], endBy: '10:10' }, // PJ Selasa-Jumaat, waktu pagi sahaja (keputusan pengguna 10 Dis)
+};
 
 // Helaian "38 minggu" (Simulasi JW SK 2027.xlsx): [min jam setahun, waktu manual]
 const CURRICULUM_2027 = {
@@ -138,7 +143,7 @@ function defaultState() {
       { id: 'g23', name: 'Tahun 2 & 3', rehat: [5], periods: [11, 11, 9, 11, 8], slots: makeSlots('07:40', 13, 30) }, // tiada Koko, Rabu tamat 12:40
       { id: 'g46', name: 'Tahun 4 – 6', rehat: [5], periods: [12, 12, 12, 11, 8], slots: makeSlots('07:40', 13, 30) }, // Koko Rabu 13:10-14:10
     ],
-    subjects: SUBJECTS_2027.map(([id, code, name, color]) => ({ id, code, name, color })),
+    subjects: SUBJECTS_2027.map(([id, code, name, color]) => ({ id, code, name, color, ...SUBJECT_RULES_2027[id] })),
     curriculum,
     teachers: [],
     classes: [],
@@ -281,7 +286,7 @@ const Store = {
       const raw = localStorage.getItem(STORE_KEY);
       this.state = raw ? migrate(JSON.parse(raw)) : buildSeedState();
       if ((this.state.seedVersion || 1) < SEED_VERSION &&
-          confirm('Data asal JADUAL B 2027 telah dikemas kini (ikut simulasi Excel; Tahun 1 tambah BI & PK supaya cukup jam).\n\nMuat data baharu? Jadual & relief dalam pelayar ini akan diganti. Pilih Cancel untuk kekalkan data anda.')) {
+          confirm('Data asal JADUAL B 2027 telah dikemas kini (PJ hanya Selasa-Jumaat sebelum 10:10; ikut simulasi Excel).\n\nMuat data baharu? Jadual & relief dalam pelayar ini akan diganti. Pilih Cancel untuk kekalkan data anda.')) {
         this.state = buildSeedState();
         this.save();
       } else if ((this.state.seedVersion || 1) < SEED_VERSION) {
