@@ -1,6 +1,7 @@
 'use strict';
 /* Model data, data JADUAL B 2027, Store (localStorage) */
 const STORE_KEY = 'jadualSK.v1';
+const SEED_VERSION = 2; // naikkan bila data asal (buildSeedState) berubah
 
 function uid(p) { return (p || 'id') + '_' + Math.random().toString(36).slice(2, 9); }
 
@@ -33,7 +34,7 @@ const SUBJECTS_2027 = [
   ['TS', 'TASMIK', 'Tasmik', '#a5b4fc'],
   ['SEJ', 'SEJ', 'Sejarah', '#fdba74'],
   ['RBT', 'RBT', 'Reka Bentuk & Teknologi', '#d6d3d1'],
-  ['KAR', 'KAR', 'Pembentukan Karakter (15 min) + rutin pagi', '#bef264'],
+  ['KAR', 'KAR', 'Pembentukan Karakter (15 min)', '#bef264'],
   ['PH', 'PH', 'Perhimpunan', '#e5e7eb'],
   ['MS', '1M1S', '1 Murid 1 Sukan', '#a7f3d0'],
   ['KOKO', 'KOKO', 'Kokurikulum', '#fde68a'],
@@ -109,6 +110,9 @@ const MAP_2027 = `
 6C|NORLIZAM|SYAFIQAH|SUFIAN|CHIN|YASIN|HAADI|IHSAN|SOLEH|IHSAN
 6G|ZURAINIE|RENUKHA|HAZIERAH|PUNITHA|YASIN|SOLEH|AISHAH|SOLEH|IHSAN`;
 
+// Subjek 45 min sebelum Karakter (Tahun 1), Isnin..Jumaat, dianjak mengikut kelas
+const KAR_GILIRAN = ['BM', 'BI', 'MT', 'SN', 'BM'];
+
 // Guru Pendidikan Moral (kumpulan gabung 3 kelas) mengikut tahun
 const PM_2027 = { 1: 'MAGA', 2: 'NG', 3: 'MUHAIZAM', 4: 'PAMELA', 5: 'MAHATHIR', 6: 'SANGARA' };
 
@@ -152,6 +156,7 @@ function calcPeriods(st, groupId, subjectId) {
 
 function buildSeedState() {
   const st = defaultState();
+  st.seedVersion = SEED_VERSION;
   st.teachers = TEACHERS_2027.map(([short, name, subs]) => ({
     id: 't_' + short, name, short, phone: '', subjects: subs.split(' '), unavailable: [], maxPerDay: null,
   }));
@@ -179,11 +184,18 @@ function buildSeedState() {
       if (sub === 'PJ') addLesson('PK', [cid], tids); // guru PJ juga mengajar PK (PJPK)
     });
     if (y === 1) {
-      // Karakter 15 min pada waktu pertama yang ada setiap hari, dikunci:
-      // Isnin selepas Perhimpunan, Selasa selepas 1M1S, Rabu-Jumaat 07:40
-      const kar = addLesson('KAR', [cid], [], { maxPerDay: 1 });
-      const karSlot = [1, 2, 0, 0, 0];
-      for (let k = 0; k < kar.perWeek; k++) st.placements[kar.id + '#' + k] = { d: k, s: karSlot[k], locked: true, len: 1 };
+      // Sebelum rehat setiap hari: 08:40-09:25 subjek giliran (45 min) + 09:25-09:40 Karakter 15 min
+      // oleh guru yang sama. Giliran dianjak setiap kelas supaya guru yang sama tidak bertembung.
+      const off = { B: 0, C: 1, G: 2 }[name[1]];
+      const used = {};
+      for (let d = 0; d < 5; d++) {
+        const sub = KAR_GILIRAN[(d + off) % 5];
+        const L = st.lessons.find(l => l.subjectId === sub && l.classIds.length === 1 && l.classIds[0] === cid);
+        const k = used[L.id] = (used[L.id] ?? -1) + 1;
+        st.placements[L.id + '#' + k] = { d, s: 2, locked: true, len: 1 };
+        const kar = addLesson('KAR', [cid], L.teacherIds, { perWeek: 1 });
+        st.placements[kar.id + '#0'] = { d, s: 3, locked: true, len: 1 };
+      }
     }
   }
   for (let y = 1; y <= 6; y++) {
@@ -249,6 +261,14 @@ const Store = {
     try {
       const raw = localStorage.getItem(STORE_KEY);
       this.state = raw ? migrate(JSON.parse(raw)) : buildSeedState();
+      if ((this.state.seedVersion || 1) < SEED_VERSION &&
+          confirm('Data asal JADUAL B 2027 telah dikemas kini (Karakter 15 min, 1M1S, Koko, waktu rehat).\n\nMuat data baharu? Jadual & relief dalam pelayar ini akan diganti. Pilih Cancel untuk kekalkan data anda.')) {
+        this.state = buildSeedState();
+        this.save();
+      } else if ((this.state.seedVersion || 1) < SEED_VERSION) {
+        this.state.seedVersion = SEED_VERSION;
+        this.save();
+      }
     } catch (e) {
       console.error(e);
       this.state = buildSeedState();

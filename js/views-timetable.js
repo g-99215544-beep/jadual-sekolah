@@ -11,11 +11,25 @@ function placedList(st) {
 
 function clashIds(st) { return new Set(auditPlacements(st).clashes.flat()); }
 
-function cardHtml(x, kind, clash) {
+function cardHtml(x, kind, clash, note) {
   const sb = subj(x.c.subjectId) || { code: '?', color: '#ddd' };
   const other = kind === 'class' ? teacherShorts(x.c.teacherIds) : classNames(x.c.classIds);
   return `<div class="card ${TT.sel === x.c.id ? 'sel' : ''} ${clash ? 'clash' : ''}" style="background:${sb.color}" draggable="true" data-card="${x.c.id}" data-act="ttSel" title="${esc(sb.name + ' · ' + classNames(x.c.classIds) + ' · ' + teacherShorts(x.c.teacherIds))}">
-    <div class="s">${esc(sb.code)}${x.p.locked ? ' <span class="lockico">🔒</span>' : ''}</div><div class="x">${esc(other)}</div></div>`;
+    <div class="s">${esc(sb.code)}${x.p.locked ? ' <span class="lockico">🔒</span>' : ''}</div><div class="x">${esc(other)}</div>${note ? `<div class="note">${esc(note)}</div>` : ''}</div>`;
+}
+
+/* Karakter 15 min: slot KAR = 15 min terakhir; subjek sebelumnya dipanjangkan 15 min (45 min) */
+function minus15(t) { const [h, m] = t.split(':').map(Number); return hhmm(h * 60 + m - 15); }
+function karNotes(st, list) {
+  const karAt = new Set();
+  list.forEach(x => { if (x.c.subjectId === 'KAR') x.c.classIds.forEach(cid => karAt.add(cid + '|' + x.p.d + '|' + x.p.s)); });
+  return x => {
+    const sl = st.slots;
+    if (x.c.subjectId === 'KAR') return `${minus15(sl[x.p.s].end)}–${sl[x.p.s].end} (15 min)`;
+    const nx = x.p.s + x.p.len;
+    if (sl[nx] && x.c.classIds.some(cid => karAt.has(cid + '|' + x.p.d + '|' + nx))) return `${sl[x.p.s].start}–${minus15(sl[nx].end)} (${x.p.len * 30 + 15} min)`;
+    return '';
+  };
 }
 
 function moveTargets(st, cardId) {
@@ -44,6 +58,7 @@ function entityGrid(kind, id, interactive, vertical) {
   const g = kind === 'class' ? group(klass(id)?.groupId) : null;
   const clash = interactive ? clashIds(st) : new Set();
   const tg = interactive && TT.sel ? moveTargets(st, TT.sel) : {};
+  const noteOf = karNotes(st, list);
   // Kira petak setiap hari dahulu, kemudian lukis mendatar (desktop) atau menegak (telefon)
   const cell = st.days.map((_, d) => {
     const valid = g ? new Set(groupDaySlots(st, g.id, d)) : null;
@@ -54,7 +69,7 @@ function entityGrid(kind, id, interactive, vertical) {
       const at = `data-d="${d}" data-s="${s}" data-act="ttCell"`;
       if (start[key]) {
         const len = Math.max(...start[key].map(x => x.p.len));
-        return { span: len, html: (sp) => `<td class="cell${t}" ${sp}="${len}" ${at}>${start[key].map(x => cardHtml(x, kind, clash.has(x.c.id) || start[key].length > 1)).join('')}</td>` };
+        return { span: len, html: (sp) => `<td class="cell${t}" ${sp}="${len}" ${at}>${start[key].map(x => cardHtml(x, kind, clash.has(x.c.id) || start[key].length > 1, noteOf(x))).join('')}</td>` };
       }
       if (cover[key]) return null;
       if (g && g.rehat.includes(s) && s < last) return { html: () => `<td class="rehat">REHAT</td>` };

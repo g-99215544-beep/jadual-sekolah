@@ -135,6 +135,7 @@ function cur(st, el) {
 function syncLessonsFromCurriculum(st) {
   let n = 0;
   for (const l of st.lessons) {
+    if (l.subjectId === 'KAR') continue; // Karakter dipecah 5 pelajaran x 1 (guru berbeza setiap hari)
     const c = st.classes.find(x => x.id === l.classIds[0]);
     if (!c || !st.classes.filter(x => l.classIds.includes(x.id)).every(x => x.groupId === c.groupId)) continue;
     const p = calcPeriods(st, c.groupId, l.subjectId);
