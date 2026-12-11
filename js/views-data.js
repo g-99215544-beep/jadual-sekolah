@@ -83,7 +83,8 @@ VIEWS.settings = () => {
   ${slotTables}
   <h2>Guru</h2>
   <label>Maksimum waktu mengajar berturut-turut <input type="number" min="0" value="${st.teachRules.maxConsecutive}" data-chg="maxRun"></label>
-  <span class="muted">0 = tiada had. Waktu bersambung tanpa ruang kosong dikira berturut.</span>
+  <span class="muted">0 = tiada had. Waktu bersambung tanpa ruang kosong dikira berturut.</span><br>
+  <label class="chk"><input type="checkbox" ${onePerDay(st) ? 'checked' : ''} data-chg="onePerDay"> Setiap subjek sekali sahaja sehari bagi setiap kelas (waktu lebih dijadikan blok bersambung)</label>
   <h2>Relief</h2>
   <label>Had relief seorang guru sehari <input type="number" value="${st.reliefSettings.maxPerDay}" data-chg="reliefMax"></label>`;
 };
@@ -97,6 +98,7 @@ CHG.rehat = el => Store.commit(st => {
 CHG.groupName = el => Store.commit(st => { st.groups.find(x => x.id === el.dataset.g).name = el.value; });
 CHG.groupPeriods = el => Store.commit(st => { st.groups.find(x => x.id === el.dataset.g).periods[el.dataset.i] = Number(el.value); });
 CHG.maxRun = el => Store.commit(st => { st.teachRules.maxConsecutive = Math.max(0, Number(el.value) || 0); });
+CHG.onePerDay = el => Store.commit(st => { st.teachRules.onePerDay = el.checked; });
 CHG.reliefMax = el => Store.commit(st => { st.reliefSettings.maxPerDay = Number(el.value) || 1; });
 ACTS.regenSlots = () => {
   const n = Number($('#gen-n').value), m = Number($('#gen-m').value);
@@ -157,17 +159,19 @@ ACTS.syncLessons = () => { let n; Store.commit(st => { n = syncLessonsFromCurric
 
 /* ---------- Subjek ---------- */
 VIEWS.subjects = () => `<h1>Subjek</h1>
-  <p class="muted">Hari dibenarkan & "Tamat sebelum" dikunci semasa jana dan pindah kad. Kosongkan untuk tiada had.</p>
-  <div class="scroll"><table class="t"><tr><th>Kod</th><th>Nama</th><th>Warna</th><th>Hari dibenarkan</th><th>Tamat sebelum</th><th class="num">Pelajaran</th><th></th></tr>
+  <p class="muted">Hari dibenarkan, "Tamat sebelum" & "Waktu akhir" dikunci semasa jana dan pindah kad. Kosongkan untuk tiada had.</p>
+  <div class="scroll"><table class="t"><tr><th>Kod</th><th>Nama</th><th>Warna</th><th>Hari dibenarkan</th><th>Tamat sebelum</th><th>Waktu akhir</th><th class="num">Pelajaran</th><th></th></tr>
   ${S().subjects.map(s => `<tr><td><input type="text" size="8" value="${esc(s.code)}" data-chg="subj" data-id="${s.id}" data-k="code"></td>
     <td><input type="text" size="40" value="${esc(s.name)}" data-chg="subj" data-id="${s.id}" data-k="name"></td>
     <td><input type="color" value="${s.color}" data-chg="subj" data-id="${s.id}" data-k="color"></td>
     <td style="white-space:nowrap">${S().days.map((d, i) => `<label class="chk"><input type="checkbox" ${(s.days || []).includes(i) ? 'checked' : ''} data-chg="subjDay" data-id="${s.id}" data-i="${i}">${esc(d.name.slice(0, 3))}</label>`).join(' ')}</td>
     <td><input type="time" value="${s.endBy || ''}" data-chg="subj" data-id="${s.id}" data-k="endBy"></td>
+    <td style="text-align:center"><input type="checkbox" ${s.last ? 'checked' : ''} data-chg="subjLast" data-id="${s.id}"></td>
     <td class="num">${S().lessons.filter(l => l.subjectId === s.id).length}</td>
     <td><button class="btn sm bad" data-act="delSubj" data-id="${s.id}">Padam</button></td></tr>`).join('')}
   </table></div><p><button class="btn pri" data-act="addSubj">+ Tambah subjek</button></p>`;
 CHG.subj = el => Store.commit(st => { st.subjects.find(x => x.id === el.dataset.id)[el.dataset.k] = el.value; });
+CHG.subjLast = el => Store.commit(st => { st.subjects.find(x => x.id === el.dataset.id).last = el.checked; });
 CHG.subjDay = el => Store.commit(st => {
   const s = st.subjects.find(x => x.id === el.dataset.id), i = Number(el.dataset.i);
   const set = new Set(s.days || []);

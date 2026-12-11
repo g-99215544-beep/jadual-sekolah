@@ -19,18 +19,23 @@ class Grid {
       return x ? { d, from: toMin(x.start), to: toMin(x.end) } : null;
     }).filter(Boolean)]));
     // Peraturan subjek (cth PJ): hari dibenarkan & mesti tamat sebelum masa tertentu
-    this.rule = new Map(st.subjects.filter(x => (x.days && x.days.length) || x.endBy)
-      .map(x => [x.id, { days: x.days && x.days.length ? new Set(x.days) : null, endBy: x.endBy ? toMin(x.endBy) : Infinity }]));
+    this.rule = new Map(st.subjects.filter(x => (x.days && x.days.length) || x.endBy || x.last)
+      .map(x => [x.id, { days: x.days && x.days.length ? new Set(x.days) : null, endBy: x.endBy ? toMin(x.endBy) : Infinity, last: !!x.last }]));
+    // Hari dibenarkan bagi pelajaran tertentu (cth Tasmik ikut tahun)
+    this.ldays = new Map(st.lessons.filter(l => l.days && l.days.length).map(l => [l.id, new Set(l.days)]));
+    // Slot terakhir setiap kelas setiap hari (untuk subjek 'waktu akhir')
+    this.lastS = new Map(st.classes.map(c => [c.id, st.days.map((_, d) => Math.max(-1, ...groupDaySlots(st, c.groupId, d)))]));
     // Had waktu mengajar berturut-turut (tanpa rehat) seorang guru; 0 = tiada had
     this.maxRun = (Number(st.teachRules && st.teachRules.maxConsecutive) || 0) * 30;
     this.tmax = new Map(st.teachers.map(t => [t.id, Number(t.maxPerDay) || 0]));
     const perLesson = {};
     this.cards.forEach(c => { perLesson[c.lessonId] = (perLesson[c.lessonId] || 0) + 1; });
-    this.cap = new Map(st.lessons.map(l => [l.id, Number(l.maxPerDay) || Math.ceil((perLesson[l.id] || 0) / this.nd)]));
+    this.one = onePerDay(st);
+    this.cap = new Map(st.lessons.map(l => [l.id, this.one ? lessonDayCap(st, l) : Number(l.maxPerDay) || Math.ceil((perLesson[l.id] || 0) / this.nd)]));
     this.C = new Map();    // classId|d|s -> cardId
     this.T = new Map();    // teacherId|d -> [{from,to,id}]
     this.pos = {};         // cardId -> {d,s,len,locked}
-    this.lday = new Map(); // lessonId|d -> bil. kad
+    this.lday = new Map(); // lessonId|d -> Set kad
     this.tday = new Map(); // teacherId|d -> bil. waktu
     this.span = new Map(); // cache cardId|s -> [from,to]
   }
@@ -52,10 +57,19 @@ class Grid {
     if (!sp) return null;
     const ru = this.rule.get(card.subjectId);
     if (ru && ((ru.days && !ru.days.has(d)) || sp[1] > ru.endBy)) return null;
+    if (this.ldays.has(card.lessonId) && !this.ldays.get(card.lessonId).has(d)) return null;
+    if (ru && ru.last && card.classIds.some(cid => this.lastS.get(cid)[d] !== s + card.len - 1)) return null;
     const cur = this.pos[card.id];
     const same = cur && cur.d === d;
-    if ((this.lday.get(card.lessonId + '|' + d) || 0) - (same ? 1 : 0) + 1 > this.cap.get(card.lessonId)) return null;
     const conf = new Set();
+    // Had sehari: kad lain pelajaran sama pada hari itu dikira bertindih (boleh ditolak keluar oleh penjana)
+    const sib = [...(this.lday.get(card.lessonId + '|' + d) || [])].filter(id => id !== card.id);
+    if (this.one) {
+      // Sekali sehari: semua waktu pelajaran ini pada hari d mesti satu blok bersambung, tidak melebihi had
+      let lo = s, hi = s + card.len - 1, tot = card.len;
+      for (const id of sib) { const p = this.pos[id]; lo = Math.min(lo, p.s); hi = Math.max(hi, p.s + p.len - 1); tot += p.len; }
+      if (sib.length && (tot > this.cap.get(card.lessonId) || hi - lo + 1 !== tot)) sib.forEach(id => conf.add(id));
+    } else if (sib.length + 1 > this.cap.get(card.lessonId)) sib.forEach(id => conf.add(id));
     for (let k = 0; k < card.len; k++) {
       for (const cid of card.classIds) {
         const v = this.valid.get(cid);
@@ -100,7 +114,8 @@ class Grid {
     });
     this.pos[card.id] = { d, s, len: card.len, locked: !!locked };
     const lk = card.lessonId + '|' + d;
-    this.lday.set(lk, (this.lday.get(lk) || 0) + 1);
+    if (!this.lday.has(lk)) this.lday.set(lk, new Set());
+    this.lday.get(lk).add(card.id);
   }
 
   remove(cardId) {
@@ -116,13 +131,24 @@ class Grid {
       this.tday.set(key, this.tday.get(key) - card.len);
     });
     const lk = card.lessonId + '|' + p.d;
-    this.lday.set(lk, this.lday.get(lk) - 1);
+    this.lday.get(lk).delete(cardId);
     delete this.pos[cardId];
+  }
+
+  /* Tambah kad sepelajaran pada hari yang sama (blok bersambung dikeluarkan bersama supaya tidak terputus) */
+  withSibs(ids) {
+    const out = new Set(ids);
+    for (const id of ids) {
+      const p = this.pos[id], c = this.cardById.get(id);
+      if (!p || !c) continue;
+      for (const o of this.lday.get(c.lessonId + '|' + p.d) || []) if (!this.pos[o].locked) out.add(o);
+    }
+    return [...out];
   }
 
   /* Skor lembut (lebih rendah lebih baik) */
   score(card, d, s) {
-    let sc = (this.lday.get(card.lessonId + '|' + d) || 0) * 8;
+    let sc = ((this.lday.get(card.lessonId + '|' + d) || { size: 0 }).size) * 8;
     if (CORE_SUBJECTS.has(card.subjectId)) sc += s * 0.4;
     const sp = this.spanOf(card, s);
     for (const tid of card.teacherIds) {
@@ -181,49 +207,77 @@ function* generateTimetable(st, opts = {}) {
     nOpts.set(c.id, n);
   }
   const weight = c => c.classIds.length * 3 + c.teacherIds.length * 2 + c.len * 4;
-  const queue = g.cards.filter(c => !g.pos[c.id]).sort((a, b) => (nOpts.get(a.id) - weight(a)) - (nOpts.get(b.id) - weight(b)));
-  const failed = [];
+  const order = (a, b) => (nOpts.get(a.id) - weight(a)) - (nOpts.get(b.id) - weight(b));
+  let queue = g.cards.filter(c => !g.pos[c.id]).sort(order);
+  let failed = [];
   const tabu = new Map();
-  const tries = new Map(); // kad yang asyik menolak kad lain = kekangan mustahil; ketepikan supaya kad lain tetap diletak
-  const maxIt = opts.maxIter || 60000;
+  let tries = new Map(); // kad yang asyik menolak kad lain diketepikan supaya kad lain tetap diletak
+  const maxIt = opts.maxIter || 200000;
   const total = g.cards.length;
   let it = 0;
-  while (queue.length && it < maxIt) {
-    it++;
-    const card = queue.shift();
-    let best = null, bestSc = Infinity, ej = null, ejSc = Infinity;
-    for (let d = 0; d < g.nd; d++) {
-      for (let s = 0; s < g.maxS; s++) {
-        const conf = g.check(card, d, s);
-        if (!conf) continue;
-        if (conf.length === 0) {
-          const sc = g.score(card, d, s);
-          if (sc < bestSc) { bestSc = sc; best = { d, s }; }
-        } else if (!best) {
-          if (conf.some(id => g.pos[id].locked)) continue;
-          let sc = conf.length * 10 + Math.random() * 6;
-          conf.forEach(id => { sc += g.cardById.get(id).classIds.length; });
-          if ((tabu.get(card.id + '@' + d + '-' + s) || 0) > it) sc += 500;
-          if (sc < ejSc) { ejSc = sc; ej = { d, s, conf }; }
+  let best = null; // { pos, n } penempatan terbaik setakat ini
+  const snap = () => { const n = Object.keys(g.pos).length; if (!best || n > best.n) best = { n, pos: g.export() }; };
+  for (let round = 0; it < maxIt; round++) {
+    while (queue.length && it < maxIt) {
+      it++;
+      const card = queue.shift();
+      let free = null, freeSc = Infinity, ej = null, ejSc = Infinity;
+      for (let d = 0; d < g.nd; d++) {
+        for (let s = 0; s < g.maxS; s++) {
+          const conf = g.check(card, d, s);
+          if (!conf) continue;
+          if (conf.length === 0) {
+            const sc = g.score(card, d, s);
+            if (sc < freeSc) { freeSc = sc; free = { d, s }; }
+          } else if (!free) {
+            if (conf.some(id => g.pos[id].locked)) continue;
+            // Lebih suka menolak kad kecil (1 waktu, 1 kelas); blok besar/gabung sukar diletak semula
+            let sc = Math.random() * 8;
+            conf.forEach(id => { const o = g.cardById.get(id); sc += 6 + o.len * o.classIds.length * 4; });
+            if ((tabu.get(card.id + '@' + d + '-' + s) || 0) > it) sc += 500;
+            if (sc < ejSc) { ejSc = sc; ej = { d, s, conf }; }
+          }
         }
       }
-    }
-    if (best) {
-      g.place(card, best.d, best.s, false);
-    } else if (ej && (tries.set(card.id, (tries.get(card.id) || 0) + 1), tries.get(card.id) <= 60)) {
-      for (const id of ej.conf) {
-        const p = g.pos[id];
-        tabu.set(id + '@' + p.d + '-' + p.s, it + 40 + Math.floor(Math.random() * 40));
-        g.remove(id);
-        queue.unshift(g.cardById.get(id));
+      if (free) {
+        g.place(card, free.d, free.s, false);
+      } else if (ej && (tries.set(card.id, (tries.get(card.id) || 0) + 1), tries.get(card.id) <= 150)) {
+        for (const id of (g.one ? g.withSibs(ej.conf) : ej.conf)) {
+          if (!g.pos[id]) continue;
+          const p = g.pos[id];
+          tabu.set(id + '@' + p.d + '-' + p.s, it + 40 + Math.floor(Math.random() * 40));
+          g.remove(id);
+          queue.unshift(g.cardById.get(id));
+        }
+        g.place(card, ej.d, ej.s, false);
+      } else {
+        failed.push(card);
       }
-      g.place(card, ej.d, ej.s, false);
-    } else {
-      failed.push(card);
+      if (it % 250 === 0) yield { placed: Object.keys(g.pos).length, total, it };
     }
-    if (it % 250 === 0) yield { placed: Object.keys(g.pos).length, total, it };
+    snap();
+    if (!failed.length || it >= maxIt) break;
+    // Bongkar & susun semula: keluarkan kad (tidak berkunci) pada hari rawak bagi kelas & guru kad gagal
+    const kick = new Set();
+    for (const c of failed) {
+      const d = Math.floor(Math.random() * g.nd);
+      for (const [id, p] of Object.entries(g.pos)) {
+        if (p.locked || p.d !== d) continue;
+        const o = g.cardById.get(id);
+        if (o.classIds.some(k => c.classIds.includes(k)) || o.teacherIds.some(t => c.teacherIds.includes(t))) kick.add(id);
+      }
+    }
+    const kicked = g.one ? g.withSibs([...kick]) : [...kick];
+    kicked.forEach(id => g.remove(id));
+    queue = failed.concat(kicked.map(id => g.cardById.get(id))).sort(order);
+    failed = [];
+    tries = new Map();
   }
-  const unplaced = queue.concat(failed);
+  if (best && best.n > Object.keys(g.pos).length) {
+    for (const id of Object.keys(g.pos)) g.remove(id);
+    for (const [id, p] of Object.entries(best.pos)) g.place(g.cardById.get(id), p.d, p.s, p.locked);
+  }
+  const unplaced = g.cards.filter(c => !g.pos[c.id]);
   return { placements: g.export(), placed: Object.keys(g.pos).length, total, unplaced, iterations: it };
 }
 

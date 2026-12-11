@@ -15,7 +15,7 @@ function cardHtml(x, kind, clash, note) {
   const sb = subj(x.c.subjectId) || { code: '?', color: '#ddd' };
   const other = kind === 'class' ? teacherShorts(x.c.teacherIds) : classNames(x.c.classIds);
   return `<div class="card ${TT.sel === x.c.id ? 'sel' : ''} ${clash ? 'clash' : ''}" style="background:${sb.color}" draggable="true" data-card="${x.c.id}" data-act="ttSel" title="${esc(sb.name + ' · ' + classNames(x.c.classIds) + ' · ' + teacherShorts(x.c.teacherIds))}">
-    <div class="s">${esc(sb.code)}${x.p.locked ? ' <span class="lockico">🔒</span>' : ''}</div><div class="x">${esc(other)}</div>${note ? `<div class="note">${esc(note)}</div>` : ''}</div>`;
+    <div class="s">${esc(sb.code)}${x.c.label ? ` <span style="font-weight:400">${esc(x.c.label)}</span>` : ''}${x.p.locked ? ' <span class="lockico">🔒</span>' : ''}</div><div class="x">${esc(other)}</div>${note ? `<div class="note">${esc(note)}</div>` : ''}</div>`;
 }
 
 /* Kedudukan paparan: kelas = slot kumpulan sendiri; guru = slot rujukan (ikut masa) */
@@ -202,7 +202,7 @@ ACTS.generate = () => {
   openModal('Jana Jadual Automatik', `
     <p>Penjana meletakkan semua kad tanpa pertindihan guru/kelas, mengikut rehat, waktu guru tidak boleh mengajar, had subjek sehari dan kad berkunci.</p>
     <label class="chk"><input type="checkbox" id="g-keep"> Kekalkan penempatan sedia ada (hanya isi yang belum diletak)</label><br>
-    <label>Had lelaran <input type="number" id="g-max" value="60000" style="width:100px"></label>
+    <label>Had lelaran <input type="number" id="g-max" value="200000" style="width:100px"></label>
     <div class="progress" style="margin-top:12px"><div id="g-bar"></div></div><p id="g-msg" class="muted"></p>`,
     `<button class="btn" data-act="genCancel">Tutup</button><button class="btn go" id="g-run" data-act="genRun">Mula</button>`);
 };
@@ -210,7 +210,7 @@ ACTS.genRun = () => {
   $('#g-run').disabled = true;
   const st = S();
   const t0 = Date.now();
-  GEN_RUN = runGenerator(st, { keep: $('#g-keep').checked, maxIter: Number($('#g-max').value) || 60000 }, pr => {
+  GEN_RUN = runGenerator(st, { keep: $('#g-keep').checked, maxIter: Number($('#g-max').value) || 200000 }, pr => {
     $('#g-bar').style.width = (pr.placed / pr.total * 100) + '%';
     $('#g-msg').textContent = `${pr.placed}/${pr.total} kad · lelaran ${pr.it}`;
   }, res => {

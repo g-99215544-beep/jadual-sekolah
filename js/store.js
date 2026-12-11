@@ -1,7 +1,7 @@
 'use strict';
 /* Model data, data JADUAL B 2027, Store (localStorage) */
 const STORE_KEY = 'jadualSK.v1';
-const SEED_VERSION = 6; // naikkan bila data asal (buildSeedState) berubah
+const SEED_VERSION = 8; // naikkan bila data asal (buildSeedState) berubah
 
 function uid(p) { return (p || 'id') + '_' + Math.random().toString(36).slice(2, 9); }
 
@@ -44,9 +44,10 @@ const SUBJECTS_2027 = [
   ['YS', 'YASIN', 'Bacaan Yasin', '#e9d5ff'],
 ];
 
-// Peraturan subjek: days = indeks hari dibenarkan (0 = Isnin), endBy = mesti tamat sebelum/pada masa ini
+// Peraturan subjek: days = indeks hari dibenarkan (0 = Isnin), endBy = mesti tamat sebelum/pada masa ini, last = mesti waktu akhir hari itu
 const SUBJECT_RULES_2027 = {
   PJ: { days: [1, 2, 3, 4], endBy: '10:10' }, // PJ Selasa-Jumaat, waktu pagi sahaja (keputusan pengguna 10 Dis)
+  TS: { last: true }, // Tasmik waktu akhir supaya murid Moral boleh balik awal
 };
 
 // Helaian "38 minggu" (Simulasi JW SK 2027.xlsx): [min jam setahun, waktu manual]
@@ -119,6 +120,30 @@ const MAP_2027 = `
 6C|NORLIZAM|SYAFIQAH|SUFIAN|CHIN|YASIN|HAADI|IHSAN|SOLEH|IHSAN
 6G|ZURAINIE|RENUKHA|HAZIERAH|PUNITHA|YASIN|SOLEH|AISHAH|SOLEH|IHSAN`;
 
+// Fail Ustazah Radhiah (JADUAL 2027.pdf, JADUAL BAHASA ARAB DAN TASMIK 2027.pdf, 11 Dis):
+// kelas | Al-Quran (3 waktu, '+' = 2 guru) | Ulum (2) | Jawi (1) | Tasmik (2) | Bahasa Arab (3, kelas G tiada)
+const PAI_2027 = `
+1B|AFIEYFAH+AINA|AFIEYFAH|AFIEYFAH|NURFATIN+HIDAYAH|NURFATIN
+1C|NABIL+AMMAR|NABIL|NABIL|AINA|HIDAYAH
+1G|RADHIAH+IZZATI|RADHIAH|RADHIAH|RADHIAH|
+2B|NURFATIN|NURFATIN|NURFATIN|RADHIAH|NURFATIN
+2C|AMMAR+RADHIAH|AMMAR|AMMAR|AMMAR+AFIEYFAH|HIDAYAH
+2G|IZZATI+AINA|IZZATI|IZZATI|IZZATI|
+3B|AFIEYFAH+AMMAR|AFIEYFAH|AFIEYFAH|AFIEYFAH|HIDAYAH
+3C|AINA+IZZATI|AINA|AINA|NABIL|NURFATIN
+3G|RADHIAH|RADHIAH|RADHIAH|RADHIAH+NURFATIN|
+4B|AINA+RADHIAH|AINA|AINA|AINA+HIDAYAH|NABIL
+4C|AMMAR|AMMAR|AMMAR|AMMAR|HIDAYAH
+4G|IZZATI+AFIEYFAH|IZZATI|IZZATI|IZZATI|
+5B|HIDAYAH|HIDAYAH|HIDAYAH|HIDAYAH|HIDAYAH
+5C|AINA+IZZATI|AINA|AINA|AINA|NABIL
+5G|NURFATIN+AFIEYFAH|NURFATIN|NURFATIN|NURFATIN|
+6B|AFIEYFAH|AFIEYFAH|AFIEYFAH|AFIEYFAH|HIDAYAH
+6C|NABIL+IZZATI|NABIL|NABIL|NABIL+IZZATI|NABIL
+6G|AMMAR|AMMAR|AMMAR|AMMAR|`;
+// Hari Tasmik ikut tahun (0 = Isnin): T1 & T6 Isnin, T2 & T5 Selasa, T3 & T4 Khamis
+const TASMIK_DAY_2027 = { 1: 0, 6: 0, 2: 1, 5: 1, 3: 3, 4: 3 };
+
 // Guru Pendidikan Moral (kumpulan gabung 3 kelas) mengikut tahun
 const PM_2027 = { 1: 'MAGA', 2: 'NG', 3: 'MUHAIZAM', 4: 'PAMELA', 5: 'MAHATHIR', 6: 'SANGARA' };
 
@@ -152,7 +177,7 @@ function defaultState() {
     placements: {},
     relief: {},
     reliefSettings: { maxPerDay: 2 },
-    teachRules: { maxConsecutive: 5 }, // guru tidak boleh mengajar 6 waktu berturut-turut (keputusan pengguna 10 Dis)
+    teachRules: { maxConsecutive: 5, onePerDay: true }, // onePerDay: setiap subjek paling banyak sekali (satu blok) sehari bagi setiap kelas // guru tidak boleh mengajar 6 waktu berturut-turut (keputusan pengguna 10 Dis)
   };
 }
 
@@ -200,19 +225,27 @@ function buildSeedState() {
       for (let d = 0; d < kar.perWeek; d++) st.placements[kar.id + '#' + d] = { d, s: 3, locked: true, len: 1 };
     }
   }
+  const pai = {};
+  for (const line of PAI_2027.trim().split('\n')) {
+    const [k, aq, ulum, jawi, ts, ba] = line.split('|');
+    pai[k] = { aq: aq.split('+'), ulum: [ulum], jawi: [jawi], ts: ts.split('+'), ba: ba ? [ba] : [] };
+  }
+  const uniq = a => [...new Set(a)].map(T);
   for (let y = 1; y <= 6; y++) {
-    const ids = ['B', 'C', 'G'].map(n => 'c' + y + n);
-    // PI & PM serentak, 3 kelas gabung. Guru PI menunggu agihan Ustazah Radhiah.
-    addLesson('PI', ids, [T(PM_2027[y])], { maxPerDay: 2 });
-    // BA & BC serentak, 3 kelas gabung, blok 2 + 1. Guru BA menunggu agihan.
-    addLesson('BAH', ids, [T('NG')], { doubles: 1, maxPerDay: 1 });
-    addLesson('TS', ids, [], { maxPerDay: 1 });
+    const ks = ['B', 'C', 'G'].map(n => y + n), ids = ks.map(k => 'c' + k), pm = T(PM_2027[y]);
+    // PI & PM serentak, 3 kelas gabung: blok Al-Quran 3, Ulum 2, Jawi 1 (hari berlainan), guru PAI setiap kelas + guru PM
+    const bt = ['aq', 'ulum', 'jawi'].map(f => [pm, ...uniq(ks.flatMap(k => pai[k][f]))]);
+    addLesson('PI', ids, [...new Set(bt.flat())], { blocks: [3, 2, 1], blockTeachers: bt, blockLabels: ['Al-Quran', 'Ulum', 'Jawi'] });
+    // BA & BC serentak, 3 kelas gabung, blok 2 + 1: guru BA kelas B & C + guru BC
+    addLesson('BAH', ids, [...uniq(ks.flatMap(k => pai[k].ba)), T('NG')], { doubles: 1, maxPerDay: 1 });
+    // Tasmik 2 waktu bersambung, waktu akhir, hari ikut tahun (murid Moral balik awal)
+    addLesson('TS', ids, uniq(ks.flatMap(k => pai[k].ts)), { blocks: [2], days: [TASMIK_DAY_2027[y]] });
   }
   const ph = addLesson('PH', st.classes.map(c => c.id), []);
   st.placements[ph.id + '#0'] = { d: 0, s: 0, locked: true, len: 1 };
-  // 1M1S: Selasa waktu 1-2, semua kelas
+  // 1M1S: Rabu waktu 1-2 (7:40-8:40), semua kelas (pengguna betulkan: Rabu, bukan Selasa)
   const ms = addLesson('MS', st.classes.map(c => c.id), [], { doubles: 1 });
-  st.placements[ms.id + '#0'] = { d: 1, s: 0, locked: true, len: 2 };
+  st.placements[ms.id + '#0'] = { d: 2, s: 0, locked: true, len: 2 };
   // Yasin: Jumaat waktu 1, semua kelas
   const ys = addLesson('YS', st.classes.map(c => c.id), []);
   st.placements[ys.id + '#0'] = { d: 4, s: 0, locked: true, len: 1 };
@@ -251,14 +284,27 @@ function cardSlotFromStd(st, card, stdS) {
 function cardTimeLabel(st, card, s) { const sp = cardSpan(st, card, s); return sp ? hhmm(sp[0]) + '-' + hhmm(sp[1]) : ''; }
 
 /* Kad: cardId = lessonId#k, kad berganda dahulu (len 2) */
+const onePerDay = st => !st.teachRules || st.teachRules.onePerDay !== false;
+/* Panjang setiap kad (blok bersambung) bagi satu pelajaran */
+function lessonBlocks(st, l) {
+  if (Array.isArray(l.blocks) && l.blocks.reduce((a, b) => a + b, 0) === l.perWeek) return [...l.blocks].sort((a, b) => b - a);
+  const dbl = Math.min(l.doubles || 0, Math.floor(l.perWeek / 2));
+  return [...Array(dbl).fill(2), ...Array(l.perWeek - 2 * dbl).fill(1)];
+}
+/* Had waktu sehari bagi satu pelajaran (peraturan 'sekali sehari': waktu pada hari sama mesti bersambung) */
+function lessonDayCap(st, l) {
+  if (Array.isArray(l.blocks) && l.blocks.length) return Math.max(...l.blocks); // cth PI 3+2+1: setiap blok hari berlainan
+  if (l.doubles) return 2;
+  return l.perWeek <= st.days.length ? 1 : 3; // <= 5 waktu: 1 waktu sehari (cth PJ); lebih: blok bersambung hingga 3
+}
 function lessonCards(st) {
   const cards = [];
   for (const l of st.lessons) {
-    const dbl = Math.min(l.doubles || 0, Math.floor(l.perWeek / 2));
-    const n = dbl + (l.perWeek - 2 * dbl);
-    for (let k = 0; k < n; k++) {
-      cards.push({ id: l.id + '#' + k, lessonId: l.id, len: k < dbl ? 2 : 1, classIds: l.classIds, teacherIds: l.teacherIds, subjectId: l.subjectId });
-    }
+    lessonBlocks(st, l).forEach((len, k) => {
+      // blockTeachers/blockLabels: guru & nama berbeza bagi setiap blok (cth PI: Al-Quran, Ulum, Jawi)
+      cards.push({ id: l.id + '#' + k, lessonId: l.id, len, classIds: l.classIds, teacherIds: (l.blockTeachers && l.blockTeachers[k]) || l.teacherIds,
+        subjectId: l.subjectId, label: l.blockLabels && l.blockLabels[k] });
+    });
   }
   return cards;
 }
@@ -288,7 +334,7 @@ const Store = {
       const raw = localStorage.getItem(STORE_KEY);
       this.state = raw ? migrate(JSON.parse(raw)) : buildSeedState();
       if ((this.state.seedVersion || 1) < SEED_VERSION &&
-          confirm('Data asal JADUAL B 2027 telah dikemas kini (rehat dipecah: T1 9:25, T2-3 9:40, T4-6 10:40).\n\nMuat data baharu? Jadual & relief dalam pelayar ini akan diganti. Pilih Cancel untuk kekalkan data anda.')) {
+          confirm('Data asal JADUAL B 2027 telah dikemas kini (guru PAI, BA & Tasmik daripada Ustazah Radhiah; 1M1S Rabu; PI 3+2+1).\n\nMuat data baharu? Jadual & relief dalam pelayar ini akan diganti. Pilih Cancel untuk kekalkan data anda.')) {
         this.state = buildSeedState();
         this.save();
       } else if ((this.state.seedVersion || 1) < SEED_VERSION) {

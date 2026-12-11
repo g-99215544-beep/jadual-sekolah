@@ -30,7 +30,7 @@ const klass = id => S().classes.find(x => x.id === id);
 const group = id => S().groups.find(x => x.id === id);
 const lesson = id => S().lessons.find(x => x.id === id);
 
-function teacherLoad(tid) { return S().lessons.filter(l => l.teacherIds.includes(tid)).reduce((a, l) => a + Number(l.perWeek || 0), 0); }
+function teacherLoad(tid) { return lessonCards(S()).filter(c => c.teacherIds.includes(tid)).reduce((a, c) => a + c.len, 0); }
 function classLoad(cid) { return S().lessons.filter(l => l.classIds.includes(cid)).reduce((a, l) => a + Number(l.perWeek || 0), 0); }
 function groupTotal(gid) { const g = group(gid); return g ? g.periods.reduce((a, b) => a + Number(b || 0), 0) : 0; }
 
