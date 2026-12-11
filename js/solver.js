@@ -224,7 +224,7 @@ function* generateTimetable(st, opts = {}) {
   let failed = [];
   const tabu = new Map();
   let tries = new Map(); // kad yang asyik menolak kad lain diketepikan supaya kad lain tetap diletak
-  const maxIt = opts.maxIter || 200000;
+  const maxIt = opts.maxIter || 500000;
   const total = g.cards.length;
   let it = 0;
   let best = null; // { pos, n } penempatan terbaik setakat ini
@@ -301,14 +301,20 @@ function* generateTimetable(st, opts = {}) {
 
 /* Jalankan penjana secara berpotongan (tidak membekukan UI). Pulangkan { cancel } */
 function runGenerator(st, opts, onProgress, onDone) {
-  const gen = generateTimetable(st, opts);
+  // Cuba semula dari awal jika belum lengkap (hasil rawak); pulangkan hasil terbaik
+  let left = opts.retries ?? 3, best = null, gen = generateTimetable(st, opts);
   let cancelled = false;
   const step = () => {
     if (cancelled) return;
     const t0 = Date.now();
     while (Date.now() - t0 < 40) {
       const r = gen.next();
-      if (r.done) { onDone(r.value); return; }
+      if (r.done) {
+        if (!best || r.value.placed > best.placed) best = r.value;
+        if (best.placed === best.total || left-- <= 0) { onDone(best); return; }
+        gen = generateTimetable(st, opts);
+        break;
+      }
       onProgress && onProgress(r.value);
     }
     setTimeout(step, 0);

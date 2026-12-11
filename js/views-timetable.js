@@ -202,7 +202,7 @@ ACTS.generate = () => {
   openModal('Jana Jadual Automatik', `
     <p>Penjana meletakkan semua kad tanpa pertindihan guru/kelas, mengikut rehat, waktu guru tidak boleh mengajar, had subjek sehari dan kad berkunci.</p>
     <label class="chk"><input type="checkbox" id="g-keep"> Kekalkan penempatan sedia ada (hanya isi yang belum diletak)</label><br>
-    <label>Had lelaran <input type="number" id="g-max" value="200000" style="width:100px"></label>
+    <label>Had lelaran <input type="number" id="g-max" value="500000" style="width:100px"></label>
     <div class="progress" style="margin-top:12px"><div id="g-bar"></div></div><p id="g-msg" class="muted"></p>`,
     `<button class="btn" data-act="genCancel">Tutup</button><button class="btn go" id="g-run" data-act="genRun">Mula</button>`);
 };
@@ -210,7 +210,7 @@ ACTS.genRun = () => {
   $('#g-run').disabled = true;
   const st = S();
   const t0 = Date.now();
-  GEN_RUN = runGenerator(st, { keep: $('#g-keep').checked, maxIter: Number($('#g-max').value) || 200000 }, pr => {
+  GEN_RUN = runGenerator(st, { keep: $('#g-keep').checked, maxIter: Number($('#g-max').value) || 500000 }, pr => {
     $('#g-bar').style.width = (pr.placed / pr.total * 100) + '%';
     $('#g-msg').textContent = `${pr.placed}/${pr.total} kad · lelaran ${pr.it}`;
   }, res => {

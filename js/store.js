@@ -1,7 +1,7 @@
 'use strict';
 /* Model data, data JADUAL B 2027, Store (localStorage) */
 const STORE_KEY = 'jadualSK.v1';
-const SEED_VERSION = 9; // naikkan bila data asal (buildSeedState) berubah
+const SEED_VERSION = 10; // naikkan bila data asal (buildSeedState) berubah
 
 function uid(p) { return (p || 'id') + '_' + Math.random().toString(36).slice(2, 9); }
 
@@ -219,9 +219,9 @@ function buildSeedState() {
       const tids = who.split('+').map(T);
       // Peraturan Cg Chin: BM, BI, SN gabung 2 waktu sehari (baki 1 waktu hari lain); BM T2-3 (11) satu blok 3
       const pw = calcPeriods(st, groupOf(y), sub);
-      const blocks = ['BM', 'BI', 'SN'].includes(sub) && pw > 1
-        ? (pw === 11 ? [3, 2, 2, 2, 2] : [...Array(Math.floor(pw / 2)).fill(2), ...(pw % 2 ? [1] : [])]) : undefined;
-      addLesson(sub, [cid], tids, blocks && { blocks, splitOk: sub !== 'SN' }); // BM/BI: baki 1 waktu boleh hari sama (cth selepas rehat)
+      const blocks = (['BM', 'BI', 'SN'].includes(sub) || (sub === 'MT' && pw === 6)) && pw > 1 // MT 6 waktu: blok 2,2,1,1 + had 3 sehari (bersambung) = 2+2+1+1 / 2+2+2 / 3+2+1 / 3+3 (pengguna)
+        ? (pw === 11 ? [3, 2, 2, 2, 2] : sub === 'MT' ? [2, 2, 1, 1] : [...Array(Math.floor(pw / 2)).fill(2), ...(pw % 2 ? [1] : [])]) : undefined;
+      addLesson(sub, [cid], tids, blocks && { blocks, splitOk: sub === 'BM' || sub === 'BI', ...(sub === 'MT' && { dayCap: 3 }) }); // BM/BI: baki 1 waktu boleh hari sama (cth selepas rehat)
       if (sub === 'PJ') addLesson('PK', [cid], tids); // guru PJ juga mengajar PK (PJPK)
     });
     if (y === 1) {
@@ -298,6 +298,7 @@ function lessonBlocks(st, l) {
 }
 /* Had waktu sehari bagi satu pelajaran (peraturan 'sekali sehari': waktu pada hari sama mesti bersambung) */
 function lessonDayCap(st, l) {
+  if (l.dayCap) return l.dayCap; // cth MT: blok 2,2,1,1 boleh bercantum hingga 3 sehari
   if (l.splitOk) return 3; // BM/BI: blok 2 + baki 1 waktu boleh pada hari sama
   if (Array.isArray(l.blocks) && l.blocks.length) return Math.max(...l.blocks); // cth PI 3+2+1: setiap blok hari berlainan
   if (l.doubles) return 2;
@@ -340,7 +341,7 @@ const Store = {
       const raw = localStorage.getItem(STORE_KEY);
       this.state = raw ? migrate(JSON.parse(raw)) : buildSeedState();
       if ((this.state.seedVersion || 1) < SEED_VERSION &&
-          confirm('Data asal JADUAL B 2027 telah dikemas kini (peraturan Cg Chin: BM/BI/SN gabung 2 waktu, BI Tahun 1 = 8; PJ 1G AFFIQ, 4G HAADI).\n\nMuat data baharu? Jadual & relief dalam pelayar ini akan diganti. Pilih Cancel untuk kekalkan data anda.')) {
+          confirm('Data asal JADUAL B 2027 telah dikemas kini (peraturan Cg Chin: BM/BI/SN gabung 2 waktu, BI Tahun 1 = 8; MT Tahun 2-6 = 2+2+2 / 3+2+1 / 3+3 / 2+2+1+1; PJ 1G AFFIQ, 4G HAADI).\n\nMuat data baharu? Jadual & relief dalam pelayar ini akan diganti. Pilih Cancel untuk kekalkan data anda.')) {
         this.state = buildSeedState();
         this.save();
       } else if ((this.state.seedVersion || 1) < SEED_VERSION) {
