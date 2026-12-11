@@ -1,7 +1,7 @@
 'use strict';
 /* Model data, data JADUAL B 2027, Store (localStorage) */
 const STORE_KEY = 'jadualSK.v1';
-const SEED_VERSION = 8; // naikkan bila data asal (buildSeedState) berubah
+const SEED_VERSION = 9; // naikkan bila data asal (buildSeedState) berubah
 
 function uid(p) { return (p || 'id') + '_' + Math.random().toString(36).slice(2, 9); }
 
@@ -52,7 +52,7 @@ const SUBJECT_RULES_2027 = {
 
 // Helaian "38 minggu" (Simulasi JW SK 2027.xlsx): [min jam setahun, waktu manual]
 const CURRICULUM_2027 = {
-  g1: { BM: [null, 10], BI: [160, 9], MT: [96, 7], SN: [48, 4], PI: [96, 6], PJ: [32, 3], PK: [16, 1], PSV: [null, 0], MZ: [null, 0], BAH: [48, 3], TS: [32, 2], SEJ: [null, 0], RBT: [null, 0], KAR: [null, 5], PH: [16, 1], MS: [null, 2], KOKO: [null, 0], YS: [null, 1] },
+  g1: { BM: [null, 10], BI: [160, 8], MT: [96, 7], SN: [48, 4], PI: [96, 6], PJ: [32, 3], PK: [16, 1], PSV: [null, 0], MZ: [null, 0], BAH: [48, 3], TS: [32, 2], SEJ: [null, 0], RBT: [null, 0], KAR: [null, 5], PH: [16, 1], MS: [null, 2], KOKO: [null, 0], YS: [null, 1] },
   g23: { BM: [192, null], BI: [160, null], MT: [96, null], SN: [48, null], PI: [96, null], PJ: [32, null], PK: [16, null], PSV: [null, 2], MZ: [null, 1], BAH: [48, null], TS: [32, null], SEJ: [null, 0], RBT: [null, 0], KAR: [null, 0], PH: [16, null], MS: [null, 2], KOKO: [null, 0], YS: [null, 1] },
   g46: { BM: [160, null], BI: [160, null], MT: [96, null], SN: [64, null], PI: [96, null], PJ: [32, null], PK: [16, null], PSV: [null, 2], MZ: [null, 1], BAH: [48, null], TS: [32, null], SEJ: [32, null], RBT: [32, null], KAR: [null, 0], PH: [16, null], MS: [null, 2], KOKO: [null, 2], YS: [null, 1] },
   // MS (1M1S), KOKO & YS (Yasin Jumaat) di luar 49/47/50 waktu PdP Excel
@@ -100,10 +100,11 @@ const TEACHERS_2027 = [
 ];
 
 // PEMETAAN GURU SUBJEK 2027 - JADUAL B: kelas|BM|BI|MT|SN(+ = berpasukan)|MZ|PJ&PK|PSV|SEJ|RBT
+// 11 Dis: PJ+PK 1G AFFIQ, 4G HAADI (tukar, PJ Tahun 1 HAADI terlalu padat)
 const MAP_2027 = `
 1B|IZZANY|ZUHAIRA|VINEETA|CHIN+YASIN||HAADI|||
 1C|ZURAINIE|ZUHAIRA|VINEETA|CHIN+HAADI||WAN|||
-1G|AISHAH|WAN|VINEETA|YASIN+HAADI||HAADI|||
+1G|AISHAH|WAN|VINEETA|YASIN+HAADI||AFFIQ|||
 2B|AISHAH|FATIN|IZZANY|HAADI|NG|MUHAIZAM|AISHAH||
 2C|SOLEH|FATIN|MAGA|HAADI|YASIN|MUHAIZAM|PAMELA||
 2G|AFFIQ|PAMELA|MAGA|CHIN|YASIN|HAADI|FATIN||
@@ -112,7 +113,7 @@ const MAP_2027 = `
 3G|AFFIQ|ZUHAIRA|SHARIMAH|YASIN|YASIN|HAADI|FATIN||
 4B|ELYIA|RENUKHA|HAZIERAH|IHSAN|YASIN|SOLEH|FATIN|SOLEH|SANGARA
 4C|IZZANY|SYAFIQAH|SUFIAN|CHIN|YASIN|WAN|IZZANY|SOLEH|SANGARA
-4G|ZURAINIE|WAN|HAZIERAH|IHSAN|YASIN|AFFIQ|AISHAH|WAN|SANGARA
+4G|ZURAINIE|WAN|HAZIERAH|IHSAN|YASIN|HAADI|AISHAH|WAN|SANGARA
 5B|NORLIZAM|RENUKHA|HAZIERAH|IHSAN|YASIN|AFFIQ|FATIN|ELYIA|IHSAN
 5C|UMMI|SYAFIQAH|MAGA|CHIN|NG|WAN|ZUHAIRA|ELYIA|IHSAN
 5G|UMMI|THANA|MAGA|PUNITHA|NG|SUFIAN|IHSAN|ELYIA|IHSAN
@@ -162,8 +163,8 @@ function defaultState() {
     // Ikut "SIMULASI JADUAL WAKTU" helaian 38 minggu. Setiap kumpulan ada slot masa sendiri.
     // Jumlah slot = PdP Excel 49/47/50 + 1M1S 2 + Yasin 1 (+ Koko 2 untuk T4-6)
     groups: [
-      // Excel BI 8 & PK 0 tidak capai minimum (152/160, 0/16 jam): +1 BI, +1 PK, Isnin & Khamis tamat 13:50
-      { id: 'g1', name: 'Tahun 1 (KP2027)', rehat: [4], periods: [12, 11, 11, 12, 8], // Karakter 9.10-9.25, rehat 9.25-9.50
+      // Excel BI 8 & PK 0: +1 PK supaya PK capai 16 jam; BI kekal 8 (Cg Chin). Isnin tamat 13:50
+      { id: 'g1', name: 'Tahun 1 (KP2027)', rehat: [4], periods: [12, 11, 11, 11, 8], // BI T1 8 waktu (Cg Chin); Karakter 9.10-9.25, rehat 9.25-9.50
         slots: slotsFromTimes(['07:40', '08:10', '08:40', '09:10', '09:25', '09:50', '10:20', '10:50', '11:20', '11:50', '12:20', '12:50', '13:20', '13:50']) },
       // Rehat dipecah supaya kantin tidak sesak (pengguna): T2-3 9:40-10:10, T4-6 10:40-11:10
       { id: 'g23', name: 'Tahun 2 & 3', rehat: [4], periods: [11, 11, 9, 11, 8], slots: makeSlots('07:40', 13, 30) }, // tiada Koko, Rabu tamat 12:40
@@ -216,7 +217,11 @@ function buildSeedState() {
       const who = (cells[i] || '').trim();
       if (!who) return;
       const tids = who.split('+').map(T);
-      addLesson(sub, [cid], tids);
+      // Peraturan Cg Chin: BM, BI, SN gabung 2 waktu sehari (baki 1 waktu hari lain); BM T2-3 (11) satu blok 3
+      const pw = calcPeriods(st, groupOf(y), sub);
+      const blocks = ['BM', 'BI', 'SN'].includes(sub) && pw > 1
+        ? (pw === 11 ? [3, 2, 2, 2, 2] : [...Array(Math.floor(pw / 2)).fill(2), ...(pw % 2 ? [1] : [])]) : undefined;
+      addLesson(sub, [cid], tids, blocks && { blocks, splitOk: sub !== 'SN' }); // BM/BI: baki 1 waktu boleh hari sama (cth selepas rehat)
       if (sub === 'PJ') addLesson('PK', [cid], tids); // guru PJ juga mengajar PK (PJPK)
     });
     if (y === 1) {
@@ -293,6 +298,7 @@ function lessonBlocks(st, l) {
 }
 /* Had waktu sehari bagi satu pelajaran (peraturan 'sekali sehari': waktu pada hari sama mesti bersambung) */
 function lessonDayCap(st, l) {
+  if (l.splitOk) return 3; // BM/BI: blok 2 + baki 1 waktu boleh pada hari sama
   if (Array.isArray(l.blocks) && l.blocks.length) return Math.max(...l.blocks); // cth PI 3+2+1: setiap blok hari berlainan
   if (l.doubles) return 2;
   return l.perWeek <= st.days.length ? 1 : 3; // <= 5 waktu: 1 waktu sehari (cth PJ); lebih: blok bersambung hingga 3
@@ -334,7 +340,7 @@ const Store = {
       const raw = localStorage.getItem(STORE_KEY);
       this.state = raw ? migrate(JSON.parse(raw)) : buildSeedState();
       if ((this.state.seedVersion || 1) < SEED_VERSION &&
-          confirm('Data asal JADUAL B 2027 telah dikemas kini (guru PAI, BA & Tasmik daripada Ustazah Radhiah; 1M1S Rabu; PI 3+2+1).\n\nMuat data baharu? Jadual & relief dalam pelayar ini akan diganti. Pilih Cancel untuk kekalkan data anda.')) {
+          confirm('Data asal JADUAL B 2027 telah dikemas kini (peraturan Cg Chin: BM/BI/SN gabung 2 waktu, BI Tahun 1 = 8; PJ 1G AFFIQ, 4G HAADI).\n\nMuat data baharu? Jadual & relief dalam pelayar ini akan diganti. Pilih Cancel untuk kekalkan data anda.')) {
         this.state = buildSeedState();
         this.save();
       } else if ((this.state.seedVersion || 1) < SEED_VERSION) {

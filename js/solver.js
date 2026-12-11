@@ -32,6 +32,12 @@ class Grid {
     this.cards.forEach(c => { perLesson[c.lessonId] = (perLesson[c.lessonId] || 0) + 1; });
     this.one = onePerDay(st);
     this.cap = new Map(st.lessons.map(l => [l.id, this.one ? lessonDayCap(st, l) : Number(l.maxPerDay) || Math.ceil((perLesson[l.id] || 0) / this.nd)]));
+    // Simpan waktu pagi untuk subjek berhad masa (cth PJ <= 10:10): kad lain dapat skor penalti di situ
+    this.resv = new Map(); // classId|teacherId -> { days:Set|null, endBy }
+    for (const c of this.cards) {
+      const ru = this.rule.get(c.subjectId);
+      if (ru && ru.endBy < Infinity) [...c.classIds, ...c.teacherIds].forEach(k => this.resv.set(k, ru));
+    }
     this.C = new Map();    // classId|d|s -> cardId
     this.T = new Map();    // teacherId|d -> [{from,to,id}]
     this.pos = {};         // cardId -> {d,s,len,locked}
@@ -68,7 +74,8 @@ class Grid {
       // Sekali sehari: semua waktu pelajaran ini pada hari d mesti satu blok bersambung, tidak melebihi had
       let lo = s, hi = s + card.len - 1, tot = card.len;
       for (const id of sib) { const p = this.pos[id]; lo = Math.min(lo, p.s); hi = Math.max(hi, p.s + p.len - 1); tot += p.len; }
-      if (sib.length && (tot > this.cap.get(card.lessonId) || hi - lo + 1 !== tot)) sib.forEach(id => conf.add(id));
+      const split = (this.st.lessons.find(l => l.id === card.lessonId) || {}).splitOk; // BM/BI: tak wajib bersambung
+      if (sib.length && (tot > this.cap.get(card.lessonId) || (!split && hi - lo + 1 !== tot))) sib.forEach(id => conf.add(id));
     } else if (sib.length + 1 > this.cap.get(card.lessonId)) sib.forEach(id => conf.add(id));
     for (let k = 0; k < card.len; k++) {
       for (const cid of card.classIds) {
@@ -151,6 +158,11 @@ class Grid {
     let sc = ((this.lday.get(card.lessonId + '|' + d) || { size: 0 }).size) * 8;
     if (CORE_SUBJECTS.has(card.subjectId)) sc += s * 0.4;
     const sp = this.spanOf(card, s);
+    const ru = this.rule.get(card.subjectId);
+    if (!(ru && ru.endBy < Infinity)) for (const k of [...card.classIds, ...card.teacherIds]) {
+      const r = this.resv.get(k);
+      if (r && sp[0] < r.endBy && (!r.days || r.days.has(d))) sc += 2;
+    }
     for (const tid of card.teacherIds) {
       const es = this.T.get(tid + '|' + d) || [];
       sc += es.length * 0.5;
@@ -260,10 +272,16 @@ function* generateTimetable(st, opts = {}) {
     // Bongkar & susun semula: keluarkan kad (tidak berkunci) pada hari rawak bagi kelas & guru kad gagal
     const kick = new Set();
     for (const c of failed) {
-      const d = Math.floor(Math.random() * g.nd);
+      // hari rawak antara hari yang sah bagi kad itu (cth PJ bukan Isnin); bongkar hanya kad yang bertindih masa dengan slot sahnya
+      const ok = [];
+      for (let d = 0; d < g.nd; d++) for (let s = 0; s < g.maxS; s++) if (empty.check(c, d, s)) ok.push({ d, sp: empty.spanOf(c, s) });
+      if (!ok.length) continue;
+      const d = ok[Math.floor(Math.random() * ok.length)].d;
+      const win = ok.filter(x => x.d === d), from = Math.min(...win.map(x => x.sp[0])), to = Math.max(...win.map(x => x.sp[1]));
       for (const [id, p] of Object.entries(g.pos)) {
         if (p.locked || p.d !== d) continue;
-        const o = g.cardById.get(id);
+        const o = g.cardById.get(id), sp = g.spanOf(o, p.s);
+        if (sp[1] <= from - 60 || sp[0] >= to + 60) continue;
         if (o.classIds.some(k => c.classIds.includes(k)) || o.teacherIds.some(t => c.teacherIds.includes(t))) kick.add(id);
       }
     }
