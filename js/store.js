@@ -1,7 +1,7 @@
 'use strict';
 /* Model data, data JADUAL B 2027, Store (localStorage) */
 const STORE_KEY = 'jadualSK.v1';
-const SEED_VERSION = 10; // naikkan bila data asal (buildSeedState) berubah
+const SEED_VERSION = 11; // naikkan bila data asal (buildSeedState) berubah
 
 function uid(p) { return (p || 'id') + '_' + Math.random().toString(36).slice(2, 9); }
 
@@ -219,9 +219,13 @@ function buildSeedState() {
       const tids = who.split('+').map(T);
       // Peraturan Cg Chin: BM, BI, SN gabung 2 waktu sehari (baki 1 waktu hari lain); BM T2-3 (11) satu blok 3
       const pw = calcPeriods(st, groupOf(y), sub);
-      const blocks = (['BM', 'BI', 'SN'].includes(sub) || (sub === 'MT' && pw === 6)) && pw > 1 // MT 6 waktu: blok 2,2,1,1 + had 3 sehari (bersambung) = 2+2+1+1 / 2+2+2 / 3+2+1 / 3+3 (pengguna)
-        ? (pw === 11 ? [3, 2, 2, 2, 2] : sub === 'MT' ? [2, 2, 1, 1] : [...Array(Math.floor(pw / 2)).fill(2), ...(pw % 2 ? [1] : [])]) : undefined;
-      addLesson(sub, [cid], tids, blocks && { blocks, splitOk: sub === 'BM' || sub === 'BI', ...(sub === 'MT' && { dayCap: 3 }) }); // BM/BI: baki 1 waktu boleh hari sama (cth selepas rehat)
+      // PSV, SEJ, RBT diutamakan 2 waktu bersambung supaya guru tidak masuk kelas terlalu kerap; PJ/PK kekal 1 waktu (pengguna)
+      // MT: blok 2 + baki tunggal, boleh bercantum hingga 3 sehari (T2-6: 2+2+2 / 3+2+1 / 3+3 / 2+2+1+1; T1: 2+2+2+1 / 3+2+2 / 3+3+1)
+      const pair = ['PSV', 'SEJ', 'RBT'].includes(sub) && pw === 2; // cuba 2 bersambung (skor), pecah 1+1 jika perlu
+      const blocks = ['BM', 'BI', 'SN', 'MT'].includes(sub) && pw > 1
+        ? (pw === 11 ? [3, 2, 2, 2, 2] : sub === 'MT' && pw === 6 ? [2, 2, 1, 1]
+          : [...Array(Math.floor(pw / 2)).fill(2), ...(pw % 2 ? [1] : [])]) : undefined;
+      addLesson(sub, [cid], tids, pair ? { dayCap: 2, pairPref: true } : blocks && { blocks, splitOk: sub === 'BM' || sub === 'BI', ...(sub === 'MT' && { dayCap: 3 }) }); // BM/BI: baki 1 waktu boleh hari sama (cth selepas rehat)
       if (sub === 'PJ') addLesson('PK', [cid], tids); // guru PJ juga mengajar PK (PJPK)
     });
     if (y === 1) {
@@ -341,7 +345,7 @@ const Store = {
       const raw = localStorage.getItem(STORE_KEY);
       this.state = raw ? migrate(JSON.parse(raw)) : buildSeedState();
       if ((this.state.seedVersion || 1) < SEED_VERSION &&
-          confirm('Data asal JADUAL B 2027 telah dikemas kini (peraturan Cg Chin: BM/BI/SN gabung 2 waktu, BI Tahun 1 = 8; MT Tahun 2-6 = 2+2+2 / 3+2+1 / 3+3 / 2+2+1+1; PJ 1G AFFIQ, 4G HAADI).\n\nMuat data baharu? Jadual & relief dalam pelayar ini akan diganti. Pilih Cancel untuk kekalkan data anda.')) {
+          confirm('Data asal JADUAL B 2027 telah dikemas kini (peraturan Cg Chin: BM/BI/SN gabung 2 waktu, BI Tahun 1 = 8; MT Tahun 2-6 = 2+2+2 / 3+2+1 / 3+3 / 2+2+1+1; PSV/SEJ/RBT diutamakan 2 waktu bersambung; PJ 1G AFFIQ, 4G HAADI).\n\nMuat data baharu? Jadual & relief dalam pelayar ini akan diganti. Pilih Cancel untuk kekalkan data anda.')) {
         this.state = buildSeedState();
         this.save();
       } else if ((this.state.seedVersion || 1) < SEED_VERSION) {

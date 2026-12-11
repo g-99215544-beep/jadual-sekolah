@@ -38,6 +38,7 @@ class Grid {
       const ru = this.rule.get(c.subjectId);
       if (ru && ru.endBy < Infinity) [...c.classIds, ...c.teacherIds].forEach(k => this.resv.set(k, ru));
     }
+    this.pair = new Set(st.lessons.filter(l => l.pairPref).map(l => l.id));
     this.C = new Map();    // classId|d|s -> cardId
     this.T = new Map();    // teacherId|d -> [{from,to,id}]
     this.pos = {};         // cardId -> {d,s,len,locked}
@@ -155,7 +156,8 @@ class Grid {
 
   /* Skor lembut (lebih rendah lebih baik) */
   score(card, d, s) {
-    let sc = ((this.lday.get(card.lessonId + '|' + d) || { size: 0 }).size) * 8;
+    const same = (this.lday.get(card.lessonId + '|' + d) || { size: 0 }).size;
+    let sc = this.pair.has(card.lessonId) ? (same ? -6 : 0) : same * 8; // pairPref: utamakan bersambung pada hari sama
     if (CORE_SUBJECTS.has(card.subjectId)) sc += s * 0.4;
     const sp = this.spanOf(card, s);
     const ru = this.rule.get(card.subjectId);
@@ -295,11 +297,56 @@ function* generateTimetable(st, opts = {}) {
     for (const id of Object.keys(g.pos)) g.remove(id);
     for (const [id, p] of Object.entries(best.pos)) g.place(g.cardById.get(id), p.d, p.s, p.locked);
   }
+  pairUp(g);
   const unplaced = g.cards.filter(c => !g.pos[c.id]);
   return { placements: g.export(), placed: Object.keys(g.pos).length, total, unplaced, iterations: it };
 }
 
 /* Jalankan penjana secara berpotongan (tidak membekukan UI). Pulangkan { cancel } */
+/* Selepas jana: cantumkan pelajaran pairPref (cth PSV 1+1) jadi 2 waktu bersambung dengan menukar tempat kad lain (1 waktu, 1 kelas) */
+function pairUp(g) {
+  const move = (c, d, s) => { g.remove(c.id); const conf = g.check(c, d, s); if (conf && !conf.length) { g.place(c, d, s, false); return true; } return false; };
+  for (let pass = 0; pass < 3; pass++) {
+    for (const lid of g.pair) {
+      const ids = g.cards.filter(c => c.lessonId === lid && g.pos[c.id]).map(c => c.id);
+      if (ids.length !== 2 || g.pos[ids[0]].d === g.pos[ids[1]].d) continue;
+      const tryJoin = (aId, bId) => {
+        const A = g.pos[aId], B = g.cardById.get(bId), bp = { ...g.pos[bId] }, cid = B.classIds[0];
+        if (bp.locked) return false;
+        for (const t of [A.s - 1, A.s + 1]) {
+          const xId = g.C.get(cid + '|' + A.d + '|' + t);
+          const X = xId && g.cardById.get(xId);
+          if (!X || X.len !== 1 || X.classIds.length !== 1 || g.pos[xId].locked || g.pair.has(X.lessonId)) continue;
+          const xp = { ...g.pos[xId] };
+          g.remove(xId);
+          if (move(B, A.d, t)) { if (move(X, bp.d, bp.s)) return true; g.remove(bId); }
+          g.place(B, bp.d, bp.s, false); g.place(X, xp.d, xp.s, false);
+        }
+        return false;
+      };
+      if (tryJoin(ids[0], ids[1]) || tryJoin(ids[1], ids[0])) continue;
+      // Tukar 4 hala: A,B ke dua slot bersebelahan (d,t),(d,t+1) milik kad X,Y; X,Y ke slot lama A,B
+      const [A, B] = ids.map(id => g.cardById.get(id)), ap = { ...g.pos[A.id] }, bp = { ...g.pos[B.id] }, cid = A.classIds[0];
+      if (ap.locked || bp.locked) continue;
+      const ok1 = id => { const X = g.cardById.get(id); return X && X.len === 1 && X.classIds.length === 1 && !g.pos[id].locked && !g.pair.has(X.lessonId); };
+      let done = false;
+      for (let d = 0; d < g.nd && !done; d++) for (let t = 0; t + 1 < g.maxS && !done; t++) {
+        const x = g.C.get(cid + '|' + d + '|' + t), y = g.C.get(cid + '|' + d + '|' + (t + 1));
+        if (!x || !y || x === y || [x, y].some(id => ids.includes(id)) || !ok1(x) || !ok1(y)) continue;
+        const X = g.cardById.get(x), Y = g.cardById.get(y), xp = { ...g.pos[x] }, yp = { ...g.pos[y] };
+        for (const [px, py] of [[ap, bp], [bp, ap]]) {
+          [A, B, X, Y].forEach(c => g.remove(c.id));
+          const plan = [[A, d, t], [B, d, t + 1], [X, px.d, px.s], [Y, py.d, py.s]], put = [];
+          for (const [c, dd, ss] of plan) { const cf = g.check(c, dd, ss); if (!cf || cf.length) break; g.place(c, dd, ss, false); put.push(c); }
+          if (put.length === 4) { done = true; break; }
+          put.forEach(c => g.remove(c.id));
+          g.place(A, ap.d, ap.s, false); g.place(B, bp.d, bp.s, false); g.place(X, xp.d, xp.s, false); g.place(Y, yp.d, yp.s, false);
+        }
+      }
+    }
+  }
+}
+
 function runGenerator(st, opts, onProgress, onDone) {
   // Cuba semula dari awal jika belum lengkap (hasil rawak); pulangkan hasil terbaik
   let left = opts.retries ?? 3, best = null, gen = generateTimetable(st, opts);
