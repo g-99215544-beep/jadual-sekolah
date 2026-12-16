@@ -29,7 +29,8 @@ class Grid {
     this.lastS = new Map(st.classes.map(c => [c.id, st.days.map((_, d) => Math.max(-1, ...groupDaySlots(st, c.groupId, d)))]));
     // Had waktu mengajar berturut-turut (tanpa rehat) seorang guru; 0 = tiada had
     this.maxRun = (Number(st.teachRules && st.teachRules.maxConsecutive) || 0) * 30;
-    this.tmax = new Map(st.teachers.map(t => [t.id, Number(t.maxPerDay) || 0]));
+    const dmax = Number(st.teachRules && st.teachRules.maxPerDay) || 0; // had umum waktu sehari seorang guru (Cg Chin 16 Dis: 8)
+    this.tmax = new Map(st.teachers.map(t => [t.id, Number(t.maxPerDay) || dmax]));
     const perLesson = {};
     this.cards.forEach(c => { perLesson[c.lessonId] = (perLesson[c.lessonId] || 0) + 1; });
     this.one = onePerDay(st);
@@ -135,8 +136,9 @@ class Grid {
     for (const tid of card.teacherIds) {
       if ((this.unav.get(tid) || []).some(u => u.d === d && u.from < sp[1] && sp[0] < u.to)) return null;
       const max = this.tmax.get(tid);
-      if (max && (this.tday.get(tid + '|' + d) || 0) - (same ? card.len : 0) + card.len > max) return null;
       const es = (this.T.get(tid + '|' + d) || []).filter(e => e.id !== card.id);
+      // melebihi had sehari: kad lain guru itu hari itu jadi konflik (penjana boleh pindahkan), bukan terus ditolak
+      if (max && (this.tday.get(tid + '|' + d) || 0) - (same ? card.len : 0) + card.len > max) es.forEach(e => conf.add(e.id));
       for (const e of es) if (e.from < sp[1] && sp[0] < e.to) conf.add(e.id);
       if (this.maxRun && this.runLength(es, sp) > this.maxRun) return null;
     }
