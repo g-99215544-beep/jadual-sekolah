@@ -3,6 +3,7 @@
    Kelas: ikut indeks slot kumpulan sendiri. Guru: ikut masa sebenar (minit), kerana
    setiap kumpulan boleh ada jam berbeza (contoh Tahun 1 rehat 9.25, tahun lain 10.10). */
 const CORE_SUBJECTS = new Set(['BM', 'BI', 'MT']);
+const KAR_MAX = 3; // had slot Pembentukan Karakter seorang guru seminggu (pengguna 16 Dis: 2-3 kali ok)
 
 class Grid {
   constructor(st) {
@@ -20,7 +21,8 @@ class Grid {
     }).filter(Boolean)]));
     // Peraturan subjek (cth PJ): hari dibenarkan & mesti tamat sebelum masa tertentu
     this.rule = new Map(st.subjects.filter(x => (x.days && x.days.length) || x.endBy || x.last)
-      .map(x => [x.id, { days: x.days && x.days.length ? new Set(x.days) : null, endBy: x.endBy ? toMin(x.endBy) : Infinity, last: !!x.last }]));
+      .map(x => [x.id, { days: x.days && x.days.length ? new Set(x.days) : null, endBy: x.endBy ? toMin(x.endBy) : Infinity, last: !!x.last,
+        prefBy: x.prefBy ? toMin(x.prefBy) : Infinity, maxAt: Number(x.maxAt) || 0, maxPeriod: x.maxPeriod || 0 }]));
     // Hari dibenarkan bagi pelajaran tertentu (cth Tasmik ikut tahun)
     this.ldays = new Map(st.lessons.filter(l => l.days && l.days.length).map(l => [l.id, new Set(l.days)]));
     // Slot terakhir setiap kelas setiap hari (untuk subjek 'waktu akhir')
@@ -39,6 +41,30 @@ class Grid {
       if (ru && ru.endBy < Infinity) [...c.classIds, ...c.teacherIds].forEach(k => this.resv.set(k, ru));
     }
     this.pair = new Set(st.lessons.filter(l => l.pairPref).map(l => l.id));
+    // Slot sebelum KAR: guru slot itu mengajar KAR, maksimum KAR_MAX kali seminggu. classId -> [slot setiap hari, -1 = tiada]
+    this.karPrev = new Map();
+    for (const [id, p] of Object.entries(st.placements || {})) {
+      const c = this.cardById.get(id);
+      if (c && c.subjectId === 'KAR') c.classIds.forEach(cid => {
+        if (!this.karPrev.has(cid)) this.karPrev.set(cid, Array(this.nd).fill(-1));
+        this.karPrev.get(cid)[p.d] = p.s - 1;
+      });
+    }
+    // Slot terakhir bagi waktu PdP ke-n (tidak kira rehat & KAR): classId|d|n -> slot
+    this.grpOf = new Map(st.classes.map(c => [c.id, c.groupId]));
+    const nth = new Map();
+    this.nthS = (cid, d, n) => {
+      const key = cid + '|' + d + '|' + n;
+      if (!nth.has(key)) {
+        const c = st.classes.find(x => x.id === cid), g = st.groups.find(x => x.id === c.groupId), kp = this.karPrev.get(cid);
+        let k = 0, out = Infinity;
+        if (n === Infinity) { nth.set(key, Infinity); return Infinity; }
+        for (const sl of groupDaySlots(st, g.id, d)) if (!g.rehat.includes(sl) && !(kp && kp[d] + 1 === sl) && ++k === n) { out = sl; break; }
+        nth.set(key, out);
+      }
+      return nth.get(key);
+    };
+    this.R = new Map(); // subjek ber-maxAt: subjectId|d -> [{from,to,id,n}] (cth PJ maks 7 kelas serentak)
     this.C = new Map();    // classId|d|s -> cardId
     this.T = new Map();    // teacherId|d -> [{from,to,id}]
     this.pos = {};         // cardId -> {d,s,len,locked}
@@ -65,6 +91,7 @@ class Grid {
     const ru = this.rule.get(card.subjectId);
     if (ru && ((ru.days && !ru.days.has(d)) || sp[1] > ru.endBy)) return null;
     if (this.ldays.has(card.lessonId) && !this.ldays.get(card.lessonId).has(d)) return null;
+    if (ru && ru.maxPeriod && card.classIds.some(cid => s + card.len - 1 > this.nthS(cid, d, typeof ru.maxPeriod === 'object' ? ru.maxPeriod[this.grpOf.get(cid)] || Infinity : ru.maxPeriod))) return null;
     if (ru && ru.last && card.classIds.some(cid => this.lastS.get(cid)[d] !== s + card.len - 1)) return null;
     const cur = this.pos[card.id];
     const same = cur && cur.d === d;
@@ -84,6 +111,25 @@ class Grid {
         if (!v || !v[d].has(s + k)) return null;
         const o = this.C.get(cid + '|' + d + '|' + (s + k));
         if (o && o !== card.id) conf.add(o);
+      }
+    }
+    if (ru && ru.maxAt) {
+      // bilangan kelas serentak maksimum dicapai pada permulaan salah satu selang dalam sp
+      const es = (this.R.get(card.subjectId + '|' + d) || []).filter(e => e.id !== card.id && e.from < sp[1] && sp[0] < e.to);
+      for (const t of [sp[0], ...es.map(e => e.from).filter(f => f > sp[0])])
+        if (card.classIds.length + es.filter(e => e.from <= t && t < e.to).reduce((a, e) => a + e.n, 0) > ru.maxAt) return null;
+    }
+    for (const cid of card.classIds) {
+      const kp = this.karPrev.get(cid);
+      if (!kp || kp[d] < s || kp[d] >= s + card.len) continue;
+      for (const tid of card.teacherIds) {
+        const others = [];
+        for (const [c2, kp2] of this.karPrev) for (let d2 = 0; d2 < this.nd; d2++) {
+          if ((c2 === cid && d2 === d) || kp2[d2] < 0) continue;
+          const o = this.C.get(c2 + '|' + d2 + '|' + kp2[d2]);
+          if (o && o !== card.id && this.cardById.get(o).teacherIds.includes(tid)) others.push(o);
+        }
+        if (others.length >= KAR_MAX) others.forEach(o => conf.add(o));
       }
     }
     for (const tid of card.teacherIds) {
@@ -121,6 +167,8 @@ class Grid {
       this.tday.set(key, (this.tday.get(key) || 0) + card.len);
     });
     this.pos[card.id] = { d, s, len: card.len, locked: !!locked };
+    const ru = this.rule.get(card.subjectId);
+    if (ru && ru.maxAt) { const k = card.subjectId + '|' + d; if (!this.R.has(k)) this.R.set(k, []); this.R.get(k).push({ from: sp[0], to: sp[1], id: card.id, n: card.classIds.length }); }
     const lk = card.lessonId + '|' + d;
     if (!this.lday.has(lk)) this.lday.set(lk, new Set());
     this.lday.get(lk).add(card.id);
@@ -138,6 +186,8 @@ class Grid {
       this.T.set(key, (this.T.get(key) || []).filter(e => e.id !== cardId));
       this.tday.set(key, this.tday.get(key) - card.len);
     });
+    const rk = card.subjectId + '|' + p.d;
+    if (this.R.has(rk)) this.R.set(rk, this.R.get(rk).filter(e => e.id !== cardId));
     const lk = card.lessonId + '|' + p.d;
     this.lday.get(lk).delete(cardId);
     delete this.pos[cardId];
@@ -161,6 +211,7 @@ class Grid {
     if (CORE_SUBJECTS.has(card.subjectId)) sc += s * 0.4;
     const sp = this.spanOf(card, s);
     const ru = this.rule.get(card.subjectId);
+    if (ru && sp[1] > ru.prefBy) sc += 10; // cth PJ waktu ke-4 hanya jika terpaksa
     if (!(ru && ru.endBy < Infinity)) for (const k of [...card.classIds, ...card.teacherIds]) {
       const r = this.resv.get(k);
       if (r && sp[0] < r.endBy && (!r.days || r.days.has(d))) sc += 2;

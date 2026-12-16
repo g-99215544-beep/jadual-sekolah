@@ -12,7 +12,7 @@ function placedList(st) {
   for (const x of list) if (kar.has(x.c.id)) x.c = { ...x.c, ...kar.get(x.c.id) };
   return { cards, list };
 }
-const KAR_MAX = 2; // had slot Pembentukan Karakter seorang guru seminggu
+// KAR_MAX (had KAR seorang guru seminggu) ditakrif dalam solver.js
 /* Agih guru KAR: guru waktu sebelumnya dahulu; jika dia sudah KAR_MAX kali, beri kepada guru lain yang
    mengajar kelas itu pada hari sama (paling sedikit KAR, waktu paling hampir) dan tidak sibuk ketika itu. */
 function karAssign(st, list) {
