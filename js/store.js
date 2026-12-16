@@ -1,7 +1,7 @@
 'use strict';
 /* Model data, data JADUAL B 2027, Store (localStorage) */
 const STORE_KEY = 'jadualSK.v1';
-const SEED_VERSION = 11; // naikkan bila data asal (buildSeedState) berubah
+const SEED_VERSION = 13; // naikkan bila data asal (buildSeedState) berubah
 
 function uid(p) { return (p || 'id') + '_' + Math.random().toString(36).slice(2, 9); }
 
@@ -52,16 +52,16 @@ const SUBJECT_RULES_2027 = {
 
 // Helaian "38 minggu" (Simulasi JW SK 2027.xlsx): [min jam setahun, waktu manual]
 const CURRICULUM_2027 = {
-  g1: { BM: [null, 10], BI: [160, 8], MT: [96, 7], SN: [48, 4], PI: [96, 6], PJ: [32, 3], PK: [16, 1], PSV: [null, 0], MZ: [null, 0], BAH: [48, 3], TS: [32, 2], SEJ: [null, 0], RBT: [null, 0], KAR: [null, 5], PH: [16, 1], MS: [null, 2], KOKO: [null, 0], YS: [null, 1] },
-  g23: { BM: [192, null], BI: [160, null], MT: [96, null], SN: [48, null], PI: [96, null], PJ: [32, null], PK: [16, null], PSV: [null, 2], MZ: [null, 1], BAH: [48, null], TS: [32, null], SEJ: [null, 0], RBT: [null, 0], KAR: [null, 0], PH: [16, null], MS: [null, 2], KOKO: [null, 0], YS: [null, 1] },
-  g46: { BM: [160, null], BI: [160, null], MT: [96, null], SN: [64, null], PI: [96, null], PJ: [32, null], PK: [16, null], PSV: [null, 2], MZ: [null, 1], BAH: [48, null], TS: [32, null], SEJ: [32, null], RBT: [32, null], KAR: [null, 0], PH: [16, null], MS: [null, 2], KOKO: [null, 2], YS: [null, 1] },
-  // MS (1M1S), KOKO & YS (Yasin Jumaat) di luar 49/47/50 waktu PdP Excel
+  g1: { BM: [null, 10], BI: [160, 8], MT: [96, 7], SN: [48, 4], PI: [96, 6], PJ: [32, 3], PK: [16, 0], PSV: [null, 0], MZ: [null, 0], BAH: [48, 3], TS: [32, 2], SEJ: [null, 0], RBT: [null, 0], KAR: [null, 5], PH: [16, 1], MS: [null, 2], KOKO: [null, 0], YS: [null, 0] },
+  g23: { BM: [192, null], BI: [160, 9], MT: [96, null], SN: [48, null], PI: [96, null], PJ: [32, null], PK: [16, null], PSV: [null, 2], MZ: [null, 1], BAH: [48, null], TS: [32, null], SEJ: [null, 0], RBT: [null, 0], KAR: [null, 0], PH: [16, null], MS: [null, 2], KOKO: [null, 0], YS: [null, 0] },
+  g46: { BM: [160, null], BI: [160, 9], MT: [96, null], SN: [64, null], PI: [96, null], PJ: [32, null], PK: [16, null], PSV: [null, 2], MZ: [null, 1], BAH: [48, null], TS: [32, null], SEJ: [32, null], RBT: [32, null], KAR: [null, 0], PH: [16, null], MS: [null, 2], KOKO: [null, 2], YS: [null, 0] },
+  // Cg Chin 15 Dis: PdP 49/47/50 termasuk Perhimpunan; Tahun 1 tiada PK/PSV/MZ; BI T2-6 = 9; Yasin tiada slot sendiri (YS 0). MS & KOKO di luar PdP
 };
 
 // JADUAL B: [singkatan, nama penuh, opsyen]
 const TEACHERS_2027 = [
   ['MAHATHIR', 'MAHATHIR BIN MD. SAHAK', 'PI'],
-  ['MUHAIZAM', 'MUHAIZAM BIN MD MOKHTAR', 'PI PJ PK'],
+  ['MUHAIZAM', 'MUHAIZAM BIN MD MOKHTAR', 'PI'],
   ['SHARIMAH', 'SHARIMAH BINTI MD ZIN', 'MT'],
   ['SANGARA', 'SANGARA NANDA A/L KARRUPPIAH', 'PI RBT'],
   ['ZURAINIE', 'NUR ZURAINIE BINTI MOHD FAUZI', 'BM'],
@@ -71,7 +71,7 @@ const TEACHERS_2027 = [
   ['ELYIA', 'NUR ELYIA BT. MOHD. ZIN', 'BM SEJ'],
   ['UMMI', 'UMMI SYAZA NABILAH BINTI MOHAMAD SUHAIMI', 'BM'],
   ['SOLEH', 'MOHAMAD SOLEHULHAFIZ B. MOHD. SUHAIMI', 'BM SEJ PJ PK'],
-  ['AISHAH', 'SITI AISHAH BINTI SULAIMAN', 'BM PSV PJ PK'],
+  ['AISHAH', 'SITI AISHAH BINTI SULAIMAN', 'BM PJ PK'],
   ['RENUKHA', 'RENUKHA A/P NALLASAMY', 'BI'],
   ['THANA', 'THANALETCHIMI A/P R. RAMA', 'BI'],
   ['SYAFIQAH', 'NUR SYAFIQAH BINTI NIZAMDIN', 'BI'],
@@ -82,11 +82,11 @@ const TEACHERS_2027 = [
   ['HAZIERAH', 'NUR HAZIERAH BINTI AZMI', 'MT'],
   ['SUFIAN', 'MUHAMMAD SUFIAN BIN MUSTAFA BAKRI', 'MT PJ PK'],
   ['MAGA', 'MAGALETCHUMI A/P VEERAPPEN', 'MT PI'],
-  ['VINEETA', 'VINEETA A/P SINGARAVELOO', 'MT'],
+  ['VINEETA', 'VINEETA A/P SINGARAVELOO', 'MT PSV'],
   ['CHIN', 'CHIN YAN NING', 'SN'],
   ['PUNITHA', 'PUNITHA A/P MUNUSAMY', 'SN'],
   ['HAADI', 'ABDUL HAADI BIN M ROSLAN', 'SN PJ PK'],
-  ['YASIN', 'MUHAMMAD YASIN BIN ABDUL AZIZ', 'SN MZ PSV'],
+  ['YASIN', 'MUHAMMAD YASIN BIN ABDUL AZIZ', 'SN MZ PJ PK'],
   ['IHSAN', 'MUHAMMAD IHSAN B. SHAIK ALI', 'SN RBT PSV'],
   ['RADHIAH', 'RADHIAH BINTI ZAINON', 'PI TS BAH'],
   ['AFIEYFAH', 'AFIEYFAH BINTI MOHD ALIM', 'PI TS BAH'],
@@ -96,30 +96,30 @@ const TEACHERS_2027 = [
   ['IZZATI', 'NUR IZZATI BINTI SAMSUDIN', 'PI TS BAH'],
   ['AMMAR', 'MUHAMMAD AMMAR BIN MUSTAFFA', 'PI TS BAH'],
   ['HIDAYAH', 'NUR HIDAYAH BINTI ABDUL JALIL', 'PI TS BAH'],
-  ['NG', 'NG SHI HUI', 'BAH MZ PI'],
+  ['NG', 'NG SHI HUI', 'BAH MZ PSV'],
 ];
 
 // PEMETAAN GURU SUBJEK 2027 - JADUAL B: kelas|BM|BI|MT|SN(+ = berpasukan)|MZ|PJ&PK|PSV|SEJ|RBT
-// 11 Dis: PJ+PK 1G AFFIQ, 4G HAADI (tukar, PJ Tahun 1 HAADI terlalu padat)
+// 15 Dis: ikut fail Cg Chin (KEMASKINI 14.12.2026); 1G kembali HAADI, 4G AFFIQ
 const MAP_2027 = `
 1B|IZZANY|ZUHAIRA|VINEETA|CHIN+YASIN||HAADI|||
 1C|ZURAINIE|ZUHAIRA|VINEETA|CHIN+HAADI||WAN|||
-1G|AISHAH|WAN|VINEETA|YASIN+HAADI||AFFIQ|||
-2B|AISHAH|FATIN|IZZANY|HAADI|NG|MUHAIZAM|AISHAH||
-2C|SOLEH|FATIN|MAGA|HAADI|YASIN|MUHAIZAM|PAMELA||
-2G|AFFIQ|PAMELA|MAGA|CHIN|YASIN|HAADI|FATIN||
-3B|UMMI|THANA|VINEETA|YASIN|YASIN|SOLEH|FATIN||
+1G|AISHAH|WAN|VINEETA|YASIN+HAADI||HAADI|||
+2B|AISHAH|FATIN|IZZANY|HAADI|NG|AISHAH|VINEETA||
+2C|SOLEH|FATIN|MAGA|HAADI|YASIN|AISHAH|PAMELA||
+2G|AFFIQ|PAMELA|MAGA|CHIN|YASIN|YASIN|FATIN||
+3B|UMMI|THANA|VINEETA|YASIN|NG|SOLEH|FATIN||
 3C|ELYIA|PAMELA|SHARIMAH|YASIN|YASIN|HAADI|PAMELA||
 3G|AFFIQ|ZUHAIRA|SHARIMAH|YASIN|YASIN|HAADI|FATIN||
 4B|ELYIA|RENUKHA|HAZIERAH|IHSAN|YASIN|SOLEH|FATIN|SOLEH|SANGARA
-4C|IZZANY|SYAFIQAH|SUFIAN|CHIN|YASIN|WAN|IZZANY|SOLEH|SANGARA
-4G|ZURAINIE|WAN|HAZIERAH|IHSAN|YASIN|HAADI|AISHAH|WAN|SANGARA
+4C|IZZANY|SYAFIQAH|SUFIAN|CHIN|NG|WAN|IZZANY|SOLEH|SANGARA
+4G|ZURAINIE|WAN|HAZIERAH|IHSAN|YASIN|AFFIQ|NG|WAN|SANGARA
 5B|NORLIZAM|RENUKHA|HAZIERAH|IHSAN|YASIN|AFFIQ|FATIN|ELYIA|IHSAN
 5C|UMMI|SYAFIQAH|MAGA|CHIN|NG|WAN|ZUHAIRA|ELYIA|IHSAN
 5G|UMMI|THANA|MAGA|PUNITHA|NG|SUFIAN|IHSAN|ELYIA|IHSAN
-6B|NORLIZAM|THANA|HAZIERAH|CHIN|NG|HAADI|ZUHAIRA|ELYIA|IHSAN
+6B|NORLIZAM|THANA|HAZIERAH|CHIN|NG|SUFIAN|ZUHAIRA|ELYIA|IHSAN
 6C|NORLIZAM|SYAFIQAH|SUFIAN|CHIN|YASIN|HAADI|IHSAN|SOLEH|IHSAN
-6G|ZURAINIE|RENUKHA|HAZIERAH|PUNITHA|YASIN|SOLEH|AISHAH|SOLEH|IHSAN`;
+6G|ZURAINIE|RENUKHA|HAZIERAH|PUNITHA|YASIN|SOLEH|NG|SOLEH|IHSAN`;
 
 // Fail Ustazah Radhiah (JADUAL 2027.pdf, JADUAL BAHASA ARAB DAN TASMIK 2027.pdf, 11 Dis):
 // kelas | Al-Quran (3 waktu, '+' = 2 guru) | Ulum (2) | Jawi (1) | Tasmik (2) | Bahasa Arab (3, kelas G tiada)
@@ -146,7 +146,7 @@ const PAI_2027 = `
 const TASMIK_DAY_2027 = { 1: 0, 6: 0, 2: 1, 5: 1, 3: 3, 4: 3 };
 
 // Guru Pendidikan Moral (kumpulan gabung 3 kelas) mengikut tahun
-const PM_2027 = { 1: 'MAGA', 2: 'NG', 3: 'MUHAIZAM', 4: 'PAMELA', 5: 'MAHATHIR', 6: 'SANGARA' };
+const PM_2027 = { 1: 'MAGA', 2: 'MUHAIZAM', 3: 'MUHAIZAM', 4: 'PAMELA', 5: 'MAHATHIR', 6: 'SANGARA' };
 
 function defaultState() {
   const curriculum = {};
@@ -161,14 +161,14 @@ function defaultState() {
     // Masa rujukan (untuk waktu guru tidak boleh mengajar)
     slots: makeSlots('07:40', 13, 30),
     // Ikut "SIMULASI JADUAL WAKTU" helaian 38 minggu. Setiap kumpulan ada slot masa sendiri.
-    // Jumlah slot = PdP Excel 49/47/50 + 1M1S 2 + Yasin 1 (+ Koko 2 untuk T4-6)
+    // Jumlah slot = PdP 49/47/50 + 1M1S 2 (+ Koko 2 untuk T4-6), ikut masa balik Cg Chin (14 Dis)
     groups: [
-      // Excel BI 8 & PK 0: +1 PK supaya PK capai 16 jam; BI kekal 8 (Cg Chin). Isnin tamat 13:50
-      { id: 'g1', name: 'Tahun 1 (KP2027)', rehat: [4], periods: [12, 11, 11, 11, 8], // BI T1 8 waktu (Cg Chin); Karakter 9.10-9.25, rehat 9.25-9.50
+      // Tahun 1: BI 8, tiada PK (Cg Chin)
+      { id: 'g1', name: 'Tahun 1 (KP2027)', rehat: [4], periods: [11, 11, 10, 11, 8], // Cg Chin 14 Dis: balik Isn/Sel/Kha 1:20, Rab 12:50, Jum 11:50; Karakter 9.10-9.25, rehat 9.25-9.50
         slots: slotsFromTimes(['07:40', '08:10', '08:40', '09:10', '09:25', '09:50', '10:20', '10:50', '11:20', '11:50', '12:20', '12:50', '13:20', '13:50']) },
       // Rehat dipecah supaya kantin tidak sesak (pengguna): T2-3 9:40-10:10, T4-6 10:40-11:10
-      { id: 'g23', name: 'Tahun 2 & 3', rehat: [4], periods: [11, 11, 9, 11, 8], slots: makeSlots('07:40', 13, 30) }, // tiada Koko, Rabu tamat 12:40
-      { id: 'g46', name: 'Tahun 4 – 6', rehat: [6], periods: [12, 12, 12, 11, 8], slots: makeSlots('07:40', 13, 30) }, // Koko Rabu 13:10-14:10
+      { id: 'g23', name: 'Tahun 2 & 3', rehat: [4], periods: [11, 10, 10, 10, 8], slots: makeSlots('07:40', 13, 30) }, // Cg Chin 14 Dis: balik Isn 1:40, Sel-Kha 1:10, Jum 12:10
+      { id: 'g46', name: 'Tahun 4 – 6', rehat: [6], periods: [12, 12, 12, 10, 8], slots: makeSlots('07:40', 13, 30) }, // Cg Chin 14 Dis: balik Isn-Rab 2:10, Kha 1:10, Jum 12:10; Koko Rabu 13:10-14:10
     ],
     subjects: SUBJECTS_2027.map(([id, code, name, color]) => ({ id, code, name, color, ...SUBJECT_RULES_2027[id] })),
     curriculum,
@@ -256,8 +256,8 @@ function buildSeedState() {
   const ms = addLesson('MS', st.classes.map(c => c.id), [], { doubles: 1 });
   st.placements[ms.id + '#0'] = { d: 2, s: 0, locked: true, len: 2 };
   // Yasin: Jumaat waktu 1, semua kelas
-  const ys = addLesson('YS', st.classes.map(c => c.id), []);
-  st.placements[ys.id + '#0'] = { d: 4, s: 0, locked: true, len: 1 };
+  const ys = addLesson('YS', st.classes.map(c => c.id), []); // kini 0 waktu (Cg Chin): tiada kad
+  if (ys) st.placements[ys.id + '#0'] = { d: 4, s: 0, locked: true, len: 1 };
   // Koko: Rabu jam terakhir (13:10-14:10), Tahun 4-6
   const koko = addLesson('KOKO', st.classes.filter(c => c.groupId === 'g46').map(c => c.id), [], { doubles: 1 });
   st.placements[koko.id + '#0'] = { d: 2, s: 11, locked: true, len: 2 };
@@ -345,7 +345,7 @@ const Store = {
       const raw = localStorage.getItem(STORE_KEY);
       this.state = raw ? migrate(JSON.parse(raw)) : buildSeedState();
       if ((this.state.seedVersion || 1) < SEED_VERSION &&
-          confirm('Data asal JADUAL B 2027 telah dikemas kini (peraturan Cg Chin: BM/BI/SN gabung 2 waktu, BI Tahun 1 = 8; MT Tahun 2-6 = 2+2+2 / 3+2+1 / 3+3 / 2+2+1+1; PSV/SEJ/RBT diutamakan 2 waktu bersambung; PJ 1G AFFIQ, 4G HAADI).\n\nMuat data baharu? Jadual & relief dalam pelayar ini akan diganti. Pilih Cancel untuk kekalkan data anda.')) {
+          confirm('Data asal JADUAL B 2027 telah dikemas kini (fail & jawapan Cg Chin 14-15 Dis: guru PJ/PSV/MZ/PM baharu, Tahun 1 tiada PK, Yasin bukan waktu PdP, masa balik baharu).\n\nMuat data baharu? Jadual & relief dalam pelayar ini akan diganti. Pilih Cancel untuk kekalkan data anda.')) {
         this.state = buildSeedState();
         this.save();
       } else if ((this.state.seedVersion || 1) < SEED_VERSION) {
