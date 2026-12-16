@@ -8,11 +8,57 @@ function placedList(st) {
   for (const [id, p] of Object.entries(st.placements)) { const c = cards.get(id); if (c) list.push({ c, p }); }
   // Pembentukan Karakter: guru = guru waktu sebelumnya (kelas & hari sama). Dikira semasa papar, bukan semasa jana,
   // supaya sentiasa ikut jadual terkini walaupun kad dipindah.
-  for (const x of list) if (x.c.subjectId === 'KAR') {
-    const prev = karPrev(list, x);
-    x.c = { ...x.c, teacherIds: prev ? prev.c.teacherIds : [], prevSubject: prev?.c.subjectId };
-  }
+  const kar = karAssign(st, list);
+  for (const x of list) if (kar.has(x.c.id)) x.c = { ...x.c, ...kar.get(x.c.id) };
   return { cards, list };
+}
+const KAR_MAX = 2; // had slot Pembentukan Karakter seorang guru seminggu
+/* Agih guru KAR: guru waktu sebelumnya dahulu; jika dia sudah KAR_MAX kali, beri kepada guru lain yang
+   mengajar kelas itu pada hari sama (paling sedikit KAR, waktu paling hampir) dan tidak sibuk ketika itu. */
+function karAssign(st, list) {
+  const kars = list.filter(x => x.c.subjectId === 'KAR');
+  const lessons = list.filter(x => x.c.subjectId !== 'KAR');
+  const span = x => cardSpan(st, x.c, x.p.s) || [0, 0];
+  const count = {}, out = new Map(), busy = []; // busy: [tid, d, mula, tamat] bagi KAR yang sudah diberi
+  const free = (tid, x) => {
+    const [a, b] = span(x);
+    return !lessons.some(y => y.p.d === x.p.d && y.c.teacherIds.includes(tid) && (([c, e]) => c < b && a < e)(span(y)))
+      && !busy.some(([t, d, c, e]) => t === tid && d === x.p.d && c < b && a < e);
+  };
+  const give = (x, tids, prev, sebab) => {
+    tids.forEach(t => { count[t] = (count[t] || 0) + 1; busy.push([t, x.p.d, ...span(x)]); });
+    out.set(x.c.id, { teacherIds: tids, prevSubject: prev?.c.subjectId, karSebab: sebab });
+  };
+  // Slot yang guru sebelumnya paling banyak diminta diproses kemudian, supaya gurunya diagih adil
+  const prevOf = new Map(kars.map(x => [x, karPrev(lessons, x)]));
+  const demand = {};
+  prevOf.forEach(p => p && p.c.teacherIds.forEach(t => { demand[t] = (demand[t] || 0) + 1; }));
+  const order = [...kars].sort((a, b) => {
+    const da = Math.max(0, ...(prevOf.get(a)?.c.teacherIds || []).map(t => demand[t])), db = Math.max(0, ...(prevOf.get(b)?.c.teacherIds || []).map(t => demand[t]));
+    return da - db || a.p.d - b.p.d;
+  });
+  const ok = t => (count[t] || 0) < KAR_MAX;
+  for (const x of order) {
+    const prev = prevOf.get(x), cid = x.c.classIds[0];
+    if (prev && prev.c.teacherIds.every(t => ok(t) && free(t, x))) { give(x, prev.c.teacherIds, prev, ''); continue; }
+    // Pengganti (seorang), ikut keutamaan: guru waktu sebelumnya (jika bergabung) -> guru kelas ini hari itu
+    // (waktu paling hampir) -> guru kelas -> guru lain yang mengajar kelas ini. Dalam setiap peringkat: KAR paling sedikit.
+    const hariIni = lessons.filter(y => y.p.d === x.p.d && y.c.classIds.includes(cid)).sort((a, b) => Math.abs(a.p.s - x.p.s) - Math.abs(b.p.s - x.p.s));
+    const peringkat = [
+      prev ? prev.c.teacherIds : [],
+      hariIni.flatMap(y => y.c.teacherIds),
+      [klass(cid)?.classTeacher].filter(Boolean),
+      lessons.filter(y => y.c.classIds.includes(cid)).flatMap(y => y.c.teacherIds),
+    ];
+    let pilih = null;
+    for (const tids of peringkat) {
+      const sah = [...new Set(tids)].filter(t => ok(t) && free(t, x));
+      if (sah.length) { pilih = sah.sort((a, b) => (count[a] || 0) - (count[b] || 0))[0]; break; }
+    }
+    if (pilih) give(x, [pilih], hariIni.find(y => y.c.teacherIds.includes(pilih)) || null, 'ganti');
+    else give(x, [], prev, 'lebih'); // tiada guru sah: biar kosong supaya pentadbir isi sendiri
+  }
+  return out;
 }
 function karPrev(list, x) {
   const s = x.p.s - 1;
@@ -29,7 +75,11 @@ function karakterTable(st) {
     const x = kar.find(k => k.p.d === d && k.c.classIds.includes(c.id));
     if (!x) return '<td></td>';
     const t = x.c.teacherIds.length ? teacherShorts(x.c.teacherIds) : '–';
-    return `<td><b>${esc(t)}</b>${x.c.prevSubject ? `<br><span class="muted">selepas ${esc(subj(x.c.prevSubject)?.code || x.c.prevSubject)}</span>` : '<br><span class="err">tiada waktu sebelum</span>'}</td>`;
+    const sb = esc(subj(x.c.prevSubject)?.code || x.c.prevSubject || '');
+    const nota = x.c.karSebab === 'ganti' ? `<span class="muted">ganti${sb ? ' · guru ' + sb : ''} (had ${KAR_MAX})</span>`
+      : x.c.karSebab === 'lebih' ? `<span class="err">tiada guru lapang</span>`
+      : x.c.prevSubject ? `<span class="muted">selepas ${sb}</span>` : '<span class="err">tiada waktu sebelum</span>';
+    return `<td><b>${esc(t)}</b><br>${nota}</td>`;
   }).join('')}</tr>`).join('');
   return `<table class="tt kar">${head}${rows}</table>`;
 }
@@ -172,7 +222,7 @@ VIEWS.tt = () => {
     <button class="btn go" data-act="generate">⚡ Jana Automatik</button>
     <button class="btn" data-act="clearTT">Kosongkan</button>
   </div>${body}
-  <div class="box"><b>Jadual Pembentukan Karakter</b> <span class="muted">· guru waktu sebelumnya mengambil slot (dikemas kini automatik)</span>
+  <div class="box"><b>Jadual Pembentukan Karakter</b> <span class="muted">· guru waktu sebelumnya mengambil slot, maksimum ${KAR_MAX} kali seminggu setiap guru (dikemas kini automatik)</span>
     <div class="scroll" style="margin-top:8px">${karakterTable(st)}</div></div>`;
 };
 
@@ -292,5 +342,5 @@ ACTS.prAll = el => {
     : [...st.teachers].sort((a, b) => a.short.localeCompare(b.short)).filter(t => teacherLoad(t.id)).map(t => t.id));
 };
 ACTS.prMaster = el => printMaster(el.dataset.k);
-ACTS.prKar = () => { const st = S(); printPages(`<div class="page"><h2>Jadual Pembentukan Karakter</h2><div class="muted">${esc(st.school.name)} · ${st.school.year} · guru waktu sebelumnya mengambil slot</div>${karakterTable(st)}</div>`); };
+ACTS.prKar = () => { const st = S(); printPages(`<div class="page"><h2>Jadual Pembentukan Karakter</h2><div class="muted">${esc(st.school.name)} · ${st.school.year} · guru waktu sebelumnya mengambil slot, maksimum ${KAR_MAX} kali seminggu</div>${karakterTable(st)}</div>`); };
 ACTS.prOne = () => { const [k, id] = $('#pr-one').value.split('|'); printTimetables(k, [id]); };
