@@ -51,6 +51,7 @@ table.tt th, table.tt td { border: 1px solid #cbd5e1; padding: 2px; font-size: 1
 table.tt th { background: #f1f5f9; }
 table.tt th.day { width: 70px; }
 table.tt td.cell { width: 78px; height: 46px; }
+table.tt.kar td, table.tt.kar th.name { padding: 6px 8px; min-width: 90px; font-size: 13px; }
 table.tt td.rehat { background: repeating-linear-gradient(45deg, #f8fafc, #f8fafc 5px, #e2e8f0 5px, #e2e8f0 10px); color: #64748b; font-size: 11px; }
 table.tt td.off { background: #e5e7eb; }
 table.tt td.tgt-ok { outline: 3px solid #22c55e; outline-offset: -3px; cursor: pointer; }

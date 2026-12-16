@@ -6,7 +6,32 @@ function placedList(st) {
   const cards = new Map(lessonCards(st).map(c => [c.id, c]));
   const list = [];
   for (const [id, p] of Object.entries(st.placements)) { const c = cards.get(id); if (c) list.push({ c, p }); }
+  // Pembentukan Karakter: guru = guru waktu sebelumnya (kelas & hari sama). Dikira semasa papar, bukan semasa jana,
+  // supaya sentiasa ikut jadual terkini walaupun kad dipindah.
+  for (const x of list) if (x.c.subjectId === 'KAR') {
+    const prev = karPrev(list, x);
+    x.c = { ...x.c, teacherIds: prev ? prev.c.teacherIds : [], prevSubject: prev?.c.subjectId };
+  }
   return { cards, list };
+}
+function karPrev(list, x) {
+  const s = x.p.s - 1;
+  return list.find(y => y !== x && y.c.subjectId !== 'KAR' && y.p.d === x.p.d && y.c.classIds.includes(x.c.classIds[0]) && y.p.s <= s && s < y.p.s + y.p.len);
+}
+/* Jadual Pembentukan Karakter: kelas x hari -> guru (subjek sebelumnya) */
+function karakterTable(st) {
+  const { list } = placedList(st);
+  const kar = list.filter(x => x.c.subjectId === 'KAR');
+  const cls = st.classes.filter(c => kar.some(x => x.c.classIds.includes(c.id)));
+  if (!cls.length) return '<p class="muted">Tiada slot Pembentukan Karakter.</p>';
+  const head = `<tr><th>Kelas</th>${st.days.map(d => `<th>${esc(d.name)}</th>`).join('')}</tr>`;
+  const rows = cls.map(c => `<tr><th class="name">${esc(c.name)}</th>${st.days.map((_, d) => {
+    const x = kar.find(k => k.p.d === d && k.c.classIds.includes(c.id));
+    if (!x) return '<td></td>';
+    const t = x.c.teacherIds.length ? teacherShorts(x.c.teacherIds) : '–';
+    return `<td><b>${esc(t)}</b>${x.c.prevSubject ? `<br><span class="muted">selepas ${esc(subj(x.c.prevSubject)?.code || x.c.prevSubject)}</span>` : '<br><span class="err">tiada waktu sebelum</span>'}</td>`;
+  }).join('')}</tr>`).join('');
+  return `<table class="tt kar">${head}${rows}</table>`;
 }
 
 function clashIds(st) { return new Set(auditPlacements(st).clashes.flat()); }
@@ -146,7 +171,9 @@ VIEWS.tt = () => {
     ${picker}
     <button class="btn go" data-act="generate">⚡ Jana Automatik</button>
     <button class="btn" data-act="clearTT">Kosongkan</button>
-  </div>${body}`;
+  </div>${body}
+  <div class="box"><b>Jadual Pembentukan Karakter</b> <span class="muted">· guru waktu sebelumnya mengambil slot (dikemas kini automatik)</span>
+    <div class="scroll" style="margin-top:8px">${karakterTable(st)}</div></div>`;
 };
 
 function selBar() {
@@ -251,6 +278,7 @@ VIEWS.print = () => {
     <button class="btn pri" data-act="prAll" data-k="teacher">Semua jadual guru</button>
     <button class="btn" data-act="prMaster" data-k="teacher">Jadual induk guru</button>
     <button class="btn" data-act="prMaster" data-k="class">Jadual induk kelas</button>
+    <button class="btn" data-act="prKar">Jadual pembentukan karakter</button>
   </div>
   <div class="box row">
     <select id="pr-one">${st.classes.map(c => `<option value="class|${c.id}">Kelas ${esc(c.name)}</option>`).join('')}
@@ -264,4 +292,5 @@ ACTS.prAll = el => {
     : [...st.teachers].sort((a, b) => a.short.localeCompare(b.short)).filter(t => teacherLoad(t.id)).map(t => t.id));
 };
 ACTS.prMaster = el => printMaster(el.dataset.k);
+ACTS.prKar = () => { const st = S(); printPages(`<div class="page"><h2>Jadual Pembentukan Karakter</h2><div class="muted">${esc(st.school.name)} · ${st.school.year} · guru waktu sebelumnya mengambil slot</div>${karakterTable(st)}</div>`); };
 ACTS.prOne = () => { const [k, id] = $('#pr-one').value.split('|'); printTimetables(k, [id]); };
