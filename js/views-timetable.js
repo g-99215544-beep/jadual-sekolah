@@ -147,7 +147,7 @@ function entityGrid(kind, id, interactive, vertical) {
       return { html: () => `<td class="cell${t}" ${at}></td>` };
     });
   });
-  const time = (x, i) => `${i + 1}<br><span class="muted" style="font-weight:400">${x.start}${interactive ? '' : '<br>' + x.end}</span>`;
+  const time = (x, i) => `${i + 1}<br><span class="muted" style="font-weight:400">${x.start.replace(/^0/, '')}-${x.end.replace(/^0/, '')}</span>`;
   if (vertical) {
     const head = `<tr><th class="day"></th>${st.days.map(day => `<th>${esc(day.name.slice(0, 3))}</th>`).join('')}</tr>`;
     const rows = slots.map((x, s) => `<tr><th class="day">${time(x, s)}</th>${st.days.map((_, d) => cell[d][s] ? cell[d][s].html('rowspan') : '').join('')}</tr>`).join('');
@@ -155,7 +155,9 @@ function entityGrid(kind, id, interactive, vertical) {
   }
   const head = `<tr><th class="day"></th>${slots.map((x, i) => `<th>${time(x, i)}</th>`).join('')}</tr>`;
   const rows = st.days.map((day, d) => `<tr><th class="day">${esc(day.name)}</th>${cell[d].map(c => (c ? c.html('colspan') : '')).join('')}</tr>`).join('');
-  return `<table class="tt">${head}${rows}</table>`;
+  // lebar tetap: table-layout:fixed perlu lebar jadual, jika tidak lajur ikut isi
+  const cols = `<colgroup><col style="width:70px">${slots.map(() => '<col style="width:78px">').join('')}</colgroup>`;
+  return `<table class="tt" style="width:${70 + 78 * slots.length}px">${cols}${head}${rows}</table>`;
 }
 
 const isPhone = () => window.matchMedia('(max-width: 700px)').matches;
