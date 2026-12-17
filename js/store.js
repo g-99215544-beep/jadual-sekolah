@@ -1,7 +1,7 @@
 'use strict';
 /* Model data, data JADUAL B 2027, Store (localStorage) */
 const STORE_KEY = 'jadualSK.v1';
-const SEED_VERSION = 15; // naikkan bila data asal (buildSeedState) berubah
+const SEED_VERSION = 16; // naikkan bila data asal (buildSeedState) berubah
 
 function uid(p) { return (p || 'id') + '_' + Math.random().toString(36).slice(2, 9); }
 
@@ -101,11 +101,11 @@ const TEACHERS_2027 = [
 ];
 
 // PEMETAAN GURU SUBJEK 2027 - JADUAL B: kelas|BM|BI|MT|SN(+ = berpasukan)|MZ|PJ&PK|PSV|SEJ|RBT
-// 15 Dis: ikut fail Cg Chin (KEMASKINI 14.12.2026); 1G kembali HAADI, 4G AFFIQ
+// 15 Dis: ikut fail Cg Chin (KEMASKINI 14.12.2026). 17 Dis: Cg Chin setuju PJ 1G = AFFIQ, 4G = HAADI (supaya HAADI sempat PJ sebelum 9:40 walaupun jaga KAR)
 const MAP_2027 = `
 1B|IZZANY|ZUHAIRA|VINEETA|CHIN+YASIN||HAADI|||
 1C|ZURAINIE|ZUHAIRA|VINEETA|CHIN+HAADI||WAN|||
-1G|AISHAH|WAN|VINEETA|YASIN+HAADI||HAADI|||
+1G|AISHAH|WAN|VINEETA|YASIN+HAADI||AFFIQ|||
 2B|AISHAH|FATIN|IZZANY|HAADI|NG|AISHAH|VINEETA||
 2C|SOLEH|FATIN|MAGA|HAADI|YASIN|AISHAH|PAMELA||
 2G|AFFIQ|PAMELA|MAGA|CHIN|YASIN|YASIN|FATIN||
@@ -114,7 +114,7 @@ const MAP_2027 = `
 3G|AFFIQ|ZUHAIRA|SHARIMAH|YASIN|YASIN|HAADI|FATIN||
 4B|ELYIA|RENUKHA|HAZIERAH|IHSAN|YASIN|SOLEH|FATIN|SOLEH|SANGARA
 4C|IZZANY|SYAFIQAH|SUFIAN|CHIN|NG|WAN|IZZANY|SOLEH|SANGARA
-4G|ZURAINIE|WAN|HAZIERAH|IHSAN|YASIN|AFFIQ|NG|WAN|SANGARA
+4G|ZURAINIE|WAN|HAZIERAH|IHSAN|YASIN|HAADI|NG|WAN|SANGARA
 5B|NORLIZAM|RENUKHA|HAZIERAH|IHSAN|YASIN|AFFIQ|FATIN|ELYIA|IHSAN
 5C|UMMI|SYAFIQAH|MAGA|CHIN|NG|WAN|ZUHAIRA|ELYIA|IHSAN
 5G|UMMI|THANA|MAGA|PUNITHA|NG|SUFIAN|IHSAN|ELYIA|IHSAN
@@ -347,7 +347,7 @@ const Store = {
       const raw = localStorage.getItem(STORE_KEY);
       this.state = raw ? migrate(JSON.parse(raw)) : buildSeedState();
       if ((this.state.seedVersion || 1) < SEED_VERSION &&
-          confirm('Data asal JADUAL B 2027 telah dikemas kini (Cg Chin 16 Dis: guru maksimum 8 waktu sehari; PSV 2 waktu bersambung; PJ sebelum rehat - Tahun 1 waktu 1-3, Tahun 2-6 hingga waktu ke-4 (9:40), maks 7 kelas serentak; guru KAR maks 3 kali seminggu; Tasmik Isnin T1&4 / Selasa T2&5 / Khamis T3&6 dengan guru Tasmik 4B, 3C, 6B ditukar).\n\nMuat data baharu? Jadual & relief dalam pelayar ini akan diganti. Pilih Cancel untuk kekalkan data anda.')) {
+          confirm('Data asal JADUAL B 2027 telah dikemas kini (Cg Chin 17 Dis: guru PJ 1G ditukar ke Cg Affiq, 4G ke Cg Haadi; guru KAR sentiasa guru sebelum rehat, maks 3 kali seminggu. Cg Chin 16 Dis: guru maksimum 8 waktu sehari; PSV 2 waktu bersambung; PJ sebelum rehat - Tahun 1 waktu 1-3, Tahun 2-6 hingga waktu ke-4 (9:40), maks 7 kelas serentak; guru KAR maks 3 kali seminggu; Tasmik Isnin T1&4 / Selasa T2&5 / Khamis T3&6 dengan guru Tasmik 4B, 3C, 6B ditukar).\n\nMuat data baharu? Jadual & relief dalam pelayar ini akan diganti. Pilih Cancel untuk kekalkan data anda.')) {
         this.state = buildSeedState();
         this.save();
       } else if ((this.state.seedVersion || 1) < SEED_VERSION) {

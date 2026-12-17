@@ -84,6 +84,19 @@ class Grid {
     return this.span.get(k);
   }
 
+  /* Selang masa guru: jika kad ini waktu sebelum KAR, guru terus mengajar KAR, jadi masa KAR ditambah.
+     Kad yang jadi waktu sebelum KAR bagi lebih daripada satu kelas -> null (guru tak boleh jaga dua KAR serentak). */
+  teachSpan(card, d, s, sp) {
+    let n = 0, end = sp[1];
+    for (const cid of card.classIds) {
+      const kp = this.karPrev.get(cid);
+      if (!kp || kp[d] !== s + card.len - 1) continue;
+      const k = this.gslots.get(cid)[kp[d] + 1];
+      n++; if (k) end = Math.max(end, toMin(k.end));
+    }
+    return n > 1 ? null : [sp[0], end];
+  }
+
   /* null = tidak sah; [] = kosong; [cardId..] = bertindih */
   check(card, d, s) {
     if (d < 0 || d >= this.nd || s < 0) return null;
@@ -133,14 +146,16 @@ class Grid {
         if (others.length >= KAR_MAX) others.forEach(o => conf.add(o));
       }
     }
+    const tsp = card.teacherIds.length ? this.teachSpan(card, d, s, sp) : sp;
+    if (!tsp) return null;
     for (const tid of card.teacherIds) {
-      if ((this.unav.get(tid) || []).some(u => u.d === d && u.from < sp[1] && sp[0] < u.to)) return null;
+      if ((this.unav.get(tid) || []).some(u => u.d === d && u.from < tsp[1] && tsp[0] < u.to)) return null;
       const max = this.tmax.get(tid);
       const es = (this.T.get(tid + '|' + d) || []).filter(e => e.id !== card.id);
       // melebihi had sehari: kad lain guru itu hari itu jadi konflik (penjana boleh pindahkan), bukan terus ditolak
       if (max && (this.tday.get(tid + '|' + d) || 0) - (same ? card.len : 0) + card.len > max) es.forEach(e => conf.add(e.id));
-      for (const e of es) if (e.from < sp[1] && sp[0] < e.to) conf.add(e.id);
-      if (this.maxRun && this.runLength(es, sp) > this.maxRun) return null;
+      for (const e of es) if (e.from < tsp[1] && tsp[0] < e.to) conf.add(e.id);
+      if (this.maxRun && this.runLength(es, tsp) > this.maxRun + tsp[1] - sp[1]) return null; // KAR 15 min bukan 'waktu'
     }
     return [...conf];
   }
@@ -160,12 +175,12 @@ class Grid {
 
   place(card, d, s, locked) {
     if (this.pos[card.id]) this.remove(card.id);
-    const sp = this.spanOf(card, s) || [0, 0];
+    const sp = this.spanOf(card, s) || [0, 0], tsp = this.teachSpan(card, d, s, sp) || sp;
     for (let k = 0; k < card.len; k++) card.classIds.forEach(cid => this.C.set(cid + '|' + d + '|' + (s + k), card.id));
     card.teacherIds.forEach(tid => {
       const key = tid + '|' + d;
       if (!this.T.has(key)) this.T.set(key, []);
-      this.T.get(key).push({ from: sp[0], to: sp[1], id: card.id });
+      this.T.get(key).push({ from: tsp[0], to: tsp[1], id: card.id });
       this.tday.set(key, (this.tday.get(key) || 0) + card.len);
     });
     this.pos[card.id] = { d, s, len: card.len, locked: !!locked };
@@ -218,6 +233,9 @@ class Grid {
       const r = this.resv.get(k);
       if (r && sp[0] < r.endBy && (!r.days || r.days.has(d))) sc += 2;
     }
+    // Waktu sebelum KAR: guru terikat 15 min lagi; elakkan guru yang ada subjek pagi (cth PJ) supaya masa paginya tidak terbuang
+    if (card.classIds.some(cid => { const kp = this.karPrev.get(cid); return kp && kp[d] === s + card.len - 1; })
+      && card.teacherIds.some(t => this.resv.has(t))) sc += 4;
     for (const tid of card.teacherIds) {
       const es = this.T.get(tid + '|' + d) || [];
       sc += es.length * 0.5;
@@ -279,7 +297,7 @@ function* generateTimetable(st, opts = {}) {
   let failed = [];
   const tabu = new Map();
   let tries = new Map(); // kad yang asyik menolak kad lain diketepikan supaya kad lain tetap diletak
-  const maxIt = opts.maxIter || 500000;
+  const maxIt = opts.maxIter || 1500000; // 17 Dis: KAR guru sebelum rehat perlukan carian lebih panjang
   const total = g.cards.length;
   let it = 0;
   let best = null; // { pos, n } penempatan terbaik setakat ini
