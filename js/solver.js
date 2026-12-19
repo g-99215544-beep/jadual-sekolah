@@ -71,6 +71,11 @@ class Grid {
     this.pos = {};         // cardId -> {d,s,len,locked}
     this.lday = new Map(); // lessonId|d -> Set kad
     this.tday = new Map(); // teacherId|d -> bil. waktu
+    // Had subjek sehari sekelas (Cg Chin 19 Dis): classId|d -> Map(subjectId -> bil. kad)
+    const sd = st.subjDay || {};
+    this.sdSkip = new Set(sd.skip || []);
+    this.sdMax = new Map(st.classes.map(c => [c.id, Number((sd.max || {})[c.groupId]) || 0]));
+    this.csub = new Map();
     this.span = new Map(); // cache cardId|s -> [from,to]
   }
 
@@ -146,6 +151,19 @@ class Grid {
         if (others.length >= KAR_MAX) others.forEach(o => conf.add(o));
       }
     }
+    if (!this.sdSkip.has(card.subjectId)) for (const cid of card.classIds) {
+      const max = this.sdMax.get(cid), m = this.csub.get(cid + '|' + d);
+      // subjek baharu hari itu melebihi had: kad subjek lain kelas itu hari itu jadi konflik (boleh dipindah penjana)
+      if (max && m && !m.has(card.subjectId) && m.size + 1 > max) {
+        let any = false;
+        for (let k = 0, n = this.gslots.get(cid).length; k < n; k++) {
+          const o = this.C.get(cid + '|' + d + '|' + k);
+          const sj = o && o !== card.id && this.cardById.get(o).subjectId;
+          if (sj && !this.sdSkip.has(sj) && m.get(sj) === 1 && !this.pos[o].locked) { conf.add(o); any = true; } // keluarkan kad ini = kurang satu subjek
+        }
+        if (!any) return null;
+      }
+    }
     const tsp = card.teacherIds.length ? this.teachSpan(card, d, s, sp) : sp;
     if (!tsp) return null;
     for (const tid of card.teacherIds) {
@@ -184,6 +202,10 @@ class Grid {
       this.tday.set(key, (this.tday.get(key) || 0) + card.len);
     });
     this.pos[card.id] = { d, s, len: card.len, locked: !!locked };
+    if (!this.sdSkip.has(card.subjectId)) card.classIds.forEach(cid => {
+      const k = cid + '|' + d; if (!this.csub.has(k)) this.csub.set(k, new Map());
+      const m = this.csub.get(k); m.set(card.subjectId, (m.get(card.subjectId) || 0) + 1);
+    });
     const ru = this.rule.get(card.subjectId);
     if (ru && ru.maxAt) { const k = card.subjectId + '|' + d; if (!this.R.has(k)) this.R.set(k, []); this.R.get(k).push({ from: sp[0], to: sp[1], id: card.id, n: card.classIds.length }); }
     const lk = card.lessonId + '|' + d;
@@ -205,6 +227,10 @@ class Grid {
     });
     const rk = card.subjectId + '|' + p.d;
     if (this.R.has(rk)) this.R.set(rk, this.R.get(rk).filter(e => e.id !== cardId));
+    if (!this.sdSkip.has(card.subjectId)) card.classIds.forEach(cid => {
+      const m = this.csub.get(cid + '|' + p.d), n = m.get(card.subjectId) - 1;
+      n ? m.set(card.subjectId, n) : m.delete(card.subjectId);
+    });
     const lk = card.lessonId + '|' + p.d;
     this.lday.get(lk).delete(cardId);
     delete this.pos[cardId];
@@ -236,6 +262,10 @@ class Grid {
     // Waktu sebelum KAR: guru terikat 15 min lagi; elakkan guru yang ada subjek pagi (cth PJ) supaya masa paginya tidak terbuang
     if (card.classIds.some(cid => { const kp = this.karPrev.get(cid); return kp && kp[d] === s + card.len - 1; })
       && card.teacherIds.some(t => this.resv.has(t))) sc += 4;
+    if (!this.sdSkip.has(card.subjectId)) for (const cid of card.classIds) {
+      const m = this.csub.get(cid + '|' + d), max = this.sdMax.get(cid);
+      if (max && m && !m.has(card.subjectId) && m.size + 2 > max) sc += 3; // hari hampir penuh subjek: utamakan hari lain
+    }
     for (const tid of card.teacherIds) {
       const es = this.T.get(tid + '|' + d) || [];
       sc += es.length * 0.5;
