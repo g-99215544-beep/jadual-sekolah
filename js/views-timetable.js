@@ -297,7 +297,8 @@ ACTS.genRun = () => {
     Store.commit(s => { s.placements = res.placements; });
     closeModal();
     const sec = ((Date.now() - t0) / 1000).toFixed(1);
-    if (res.placed === res.total) toast(`Siap: ${res.placed}/${res.total} kad diletak (${sec} s)`, 'ok');
+    if (res.placed === res.total && res.idle.length) toast(`Semua kad diletak, tetapi ada guru tanpa kelas sehari: ${res.idle.map(([t, d]) => st.teachers.find(x => x.id === t).short + ' ' + st.days[d].name).join(', ')}. Cuba jana lagi.`, 'err');
+    else if (res.placed === res.total) toast(`Siap: ${res.placed}/${res.total} kad diletak (${sec} s)`, 'ok');
     else toast(`${res.placed}/${res.total} kad diletak. ${res.total - res.placed} belum: semak kekangan atau cuba lagi.`, 'err');
   });
 };

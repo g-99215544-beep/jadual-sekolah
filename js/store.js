@@ -1,7 +1,7 @@
 'use strict';
 /* Model data, data JADUAL B 2027, Store (localStorage) */
 const STORE_KEY = 'jadualSK.v1';
-const SEED_VERSION = 18; // naikkan bila data asal (buildSeedState) berubah
+const SEED_VERSION = 19; // naikkan bila data asal (buildSeedState) berubah
 
 function uid(p) { return (p || 'id') + '_' + Math.random().toString(36).slice(2, 9); }
 
@@ -182,7 +182,9 @@ function defaultState() {
     reliefSettings: { maxPerDay: 2 },
     // Cg Chin 19 Dis (beg berat): bilangan subjek sehari sekelas, Tahap 1 maks 6, Tahap 2 maks 7; aktiviti tanpa buku tidak dikira
     subjDay: { max: { g1: 6, g23: 6, g46: 7 }, skip: ['KAR', 'PH', 'MS', 'KOKO', 'YS', 'TS'] },
-    teachRules: { maxConsecutive: 5, maxPerDay: 8, onePerDay: true }, // onePerDay: setiap subjek paling banyak sekali (satu blok) sehari bagi setiap kelas // guru tidak boleh mengajar 6 waktu berturut-turut (keputusan pengguna 10 Dis)
+    // Cg Chin 23 Dis: guru mesti sempat rehat (jeda >= restMin minit selepas paling lama maxConsecutive waktu, KAR dikira) dan ada kelas
+    // setiap hari kecuali GB, 3 PK, Cg Sufian dan Cg Punitha
+    teachRules: { restMin: 30, dailyExcept: ['MAHATHIR', 'MUHAIZAM', 'SHARIMAH', 'SANGARA', 'SUFIAN', 'PUNITHA'].map(s => 't_' + s), maxConsecutive: 5, maxPerDay: 8, onePerDay: true }, // onePerDay: setiap subjek paling banyak sekali (satu blok) sehari bagi setiap kelas // guru tidak boleh mengajar 6 waktu berturut-turut (keputusan pengguna 10 Dis)
   };
 }
 
@@ -348,7 +350,7 @@ const Store = {
       const raw = localStorage.getItem(STORE_KEY);
       this.state = raw ? migrate(JSON.parse(raw)) : buildSeedState();
       if ((this.state.seedVersion || 1) < SEED_VERSION &&
-          confirm('Data asal JADUAL B 2027 telah dikemas kini (Cg Chin 22 Dis: Sejarah dan RBT mesti 2 waktu bersambung. Cg Chin 19 Dis: subjek sehari maksimum 6 bagi Tahap 1 dan 7 bagi Tahap 2. Cg Chin 17 Dis: guru PJ 1G ditukar ke Cg Affiq, 4G ke Cg Haadi; guru KAR sentiasa guru sebelum rehat, maks 3 kali seminggu. Cg Chin 16 Dis: guru maksimum 8 waktu sehari; PSV 2 waktu bersambung; PJ sebelum rehat - Tahun 1 waktu 1-3, Tahun 2-6 hingga waktu ke-4 (9:40), maks 7 kelas serentak; guru KAR maks 3 kali seminggu; Tasmik Isnin T1&4 / Selasa T2&5 / Khamis T3&6 dengan guru Tasmik 4B, 3C, 6B ditukar).\n\nMuat data baharu? Jadual & relief dalam pelayar ini akan diganti. Pilih Cancel untuk kekalkan data anda.')) {
+          confirm('Data asal JADUAL B 2027 telah dikemas kini (Cg Chin 23 Dis: guru ada rehat sekurang-kurangnya 30 minit selepas paling lama 2 jam 30 minit, dan ada kelas setiap hari. Cg Chin 22 Dis: Sejarah dan RBT mesti 2 waktu bersambung. Cg Chin 19 Dis: subjek sehari maksimum 6 bagi Tahap 1 dan 7 bagi Tahap 2. Cg Chin 17 Dis: guru PJ 1G ditukar ke Cg Affiq, 4G ke Cg Haadi; guru KAR sentiasa guru sebelum rehat, maks 3 kali seminggu. Cg Chin 16 Dis: guru maksimum 8 waktu sehari; PSV 2 waktu bersambung; PJ sebelum rehat - Tahun 1 waktu 1-3, Tahun 2-6 hingga waktu ke-4 (9:40), maks 7 kelas serentak; guru KAR maks 3 kali seminggu; Tasmik Isnin T1&4 / Selasa T2&5 / Khamis T3&6 dengan guru Tasmik 4B, 3C, 6B ditukar).\n\nMuat data baharu? Jadual & relief dalam pelayar ini akan diganti. Pilih Cancel untuk kekalkan data anda.')) {
         this.state = buildSeedState();
         this.save();
       } else if ((this.state.seedVersion || 1) < SEED_VERSION) {

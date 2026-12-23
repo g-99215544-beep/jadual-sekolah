@@ -29,6 +29,11 @@ class Grid {
     this.lastS = new Map(st.classes.map(c => [c.id, st.days.map((_, d) => Math.max(-1, ...groupDaySlots(st, c.groupId, d)))]));
     // Had waktu mengajar berturut-turut (tanpa rehat) seorang guru; 0 = tiada had
     this.maxRun = (Number(st.teachRules && st.teachRules.maxConsecutive) || 0) * 30;
+    // Rehat guru (Cg Chin 23 Dis): jeda lebih pendek daripada restMin tidak dikira rehat, jadi blok masih 'bersambung' (KAR dikira)
+    this.restMin = Number(st.teachRules && st.teachRules.restMin) || 0;
+    // Setiap guru ada kelas setiap hari, kecuali senarai ini (Cg Chin 23 Dis). Tiada senarai = peraturan tidak digunakan
+    const free = st.teachRules && st.teachRules.dailyExcept;
+    this.daily = new Set(free ? st.teachers.map(t => t.id).filter(t => !free.includes(t) && this.cards.filter(c => c.teacherIds.includes(t)).length >= this.nd) : []);
     const dmax = Number(st.teachRules && st.teachRules.maxPerDay) || 0; // had umum waktu sehari seorang guru (Cg Chin 16 Dis: 8)
     this.tmax = new Map(st.teachers.map(t => [t.id, Number(t.maxPerDay) || dmax]));
     const perLesson = {};
@@ -173,22 +178,47 @@ class Grid {
       // melebihi had sehari: kad lain guru itu hari itu jadi konflik (penjana boleh pindahkan), bukan terus ditolak
       if (max && (this.tday.get(tid + '|' + d) || 0) - (same ? card.len : 0) + card.len > max) es.forEach(e => conf.add(e.id));
       for (const e of es) if (e.from < tsp[1] && tsp[0] < e.to) conf.add(e.id);
-      if (this.maxRun && this.runLength(es, tsp) > this.maxRun + tsp[1] - sp[1]) return null; // KAR 15 min bukan 'waktu'
+      if (this.maxRun && this.restMin) {
+        // blok tanpa rehat terlalu panjang: kad paling hujung jadi konflik sehingga blok cukup pendek
+        if (tsp[1] - tsp[0] > this.maxRun) return null;
+        let rest = es.filter(e => !conf.has(e.id));
+        for (;;) {
+          const run = this.runOf(rest, tsp, this.restMin);
+          if (run[1] - run[0] <= this.maxRun) break;
+          const far = tsp[0] - run[0] > run[1] - tsp[1] ? rest.find(e => e.from === run[0]) : rest.find(e => e.to === run[1]);
+          conf.add(far.id); rest = rest.filter(e => e !== far);
+        }
+      } else if (this.maxRun && this.runLength(es, tsp) > this.maxRun + tsp[1] - sp[1]) return null; // KAR 15 min bukan 'waktu'
     }
     return [...conf];
   }
 
   /* Panjang blok mengajar bersambung (minit) jika selang sp ditambah */
-  runLength(es, sp) {
-    let a = sp[0], b = sp[1], grew = true;
+  runLength(es, sp) { const r = this.runOf(es, sp, 1); return r[1] - r[0]; }
+
+  /* [mula, tamat] blok yang mengandungi sp; jeda < gap minit tidak memutuskan blok */
+  runOf(es, sp, gap) {
+    let [a, b] = sp, grew = true;
     while (grew) {
       grew = false;
       for (const e of es) {
-        if (e.to === a) { a = e.from; grew = true; }
-        else if (e.from === b) { b = e.to; grew = true; }
+        if (e.from < a && e.to > a - gap) { a = e.from; grew = true; }
+        if (e.to > b && e.from < b + gap) { b = e.to; grew = true; }
       }
     }
-    return b - a;
+    return [a, b];
+  }
+
+  /* Hari tanpa kelas bagi guru yang wajib ada kelas setiap hari: [[teacherId, d]..] */
+  idleDays() {
+    const out = [];
+    for (const t of this.daily) for (let d = 0; d < this.nd; d++) if (!this.tday.get(t + '|' + d)) out.push([t, d]);
+    return out;
+  }
+  /* Kad ini satu-satunya kelas seorang guru 'wajib setiap hari' pada harinya? */
+  onlyCard(id) {
+    const p = this.pos[id];
+    return this.cardById.get(id).teacherIds.some(t => this.daily.has(t) && this.T.get(t + '|' + p.d).length === 1);
   }
 
   place(card, d, s, locked) {
@@ -268,6 +298,7 @@ class Grid {
     }
     for (const tid of card.teacherIds) {
       const es = this.T.get(tid + '|' + d) || [];
+      if (!es.length && this.daily.has(tid)) sc -= 4; // hari guru masih kosong
       sc += es.length * 0.5;
       if (es.length && !es.some(e => e.to === sp[0] || e.from === sp[1])) sc += 1; // masa terluang
     }
@@ -302,7 +333,7 @@ function auditPlacements(st) {
     else if (conf.length) clashes.push([id, ...conf]);
     g.place(c, p.d, p.s, p.locked);
   }
-  return { clashes, invalid };
+  return { clashes, invalid, idle: g.idleDays() };
 }
 
 function* generateTimetable(st, opts = {}) {
@@ -331,7 +362,7 @@ function* generateTimetable(st, opts = {}) {
   const total = g.cards.length;
   let it = 0;
   let best = null; // { pos, n } penempatan terbaik setakat ini
-  const snap = () => { const n = Object.keys(g.pos).length; if (!best || n > best.n) best = { n, pos: g.export() }; };
+  const snap = () => { const n = Object.keys(g.pos).length - g.idleDays().length / 100; if (!best || n > best.n) best = { n, pos: g.export() }; };
   for (let round = 0; it < maxIt; round++) {
     while (queue.length && it < maxIt) {
       it++;
@@ -348,7 +379,7 @@ function* generateTimetable(st, opts = {}) {
             if (conf.some(id => g.pos[id].locked)) continue;
             // Lebih suka menolak kad kecil (1 waktu, 1 kelas); blok besar/gabung sukar diletak semula
             let sc = Math.random() * 8;
-            conf.forEach(id => { const o = g.cardById.get(id); sc += 6 + o.len * o.classIds.length * 4; });
+            conf.forEach(id => { const o = g.cardById.get(id); sc += 6 + o.len * o.classIds.length * 4 + (g.onlyCard(id) ? 10 : 0); });
             if ((tabu.get(card.id + '@' + d + '-' + s) || 0) > it) sc += 500;
             if (sc < ejSc) { ejSc = sc; ej = { d, s, conf }; }
           }
@@ -371,7 +402,27 @@ function* generateTimetable(st, opts = {}) {
       if (it % 250 === 0) yield { placed: Object.keys(g.pos).length, total, it };
     }
     snap();
-    if (!failed.length || it >= maxIt) break;
+    if (it >= maxIt) break;
+    if (!failed.length) {
+      const idle = g.idleDays();
+      if (!idle.length) break;
+      // Semua diletak tetapi ada guru tanpa kelas pada satu hari: pindahkan satu kad guru itu ke hari tersebut, kad lain disusun semula
+      const [t, d] = idle[Math.floor(Math.random() * idle.length)], mv = [];
+      for (const c of g.cards) {
+        if (!c.teacherIds.includes(t) || g.pos[c.id].locked || g.onlyCard(c.id)) continue;
+        for (let s = 0; s < g.maxS; s++) {
+          const conf = g.check(c, d, s);
+          if (conf && !conf.some(id => g.pos[id].locked)) mv.push({ c, s, conf, sc: conf.length * 3 + c.classIds.length * 3 + Math.random() * 6 });
+        }
+      }
+      it++;
+      if (!mv.length) break;
+      const m = mv.reduce((a, b) => (b.sc < a.sc ? b : a));
+      queue = g.withSibs(m.conf).filter(id => id !== m.c.id).map(id => { g.remove(id); return g.cardById.get(id); });
+      g.place(m.c, d, m.s, false);
+      tries = new Map();
+      continue;
+    }
     // Bongkar & susun semula: keluarkan kad (tidak berkunci) pada hari rawak bagi kelas & guru kad gagal
     const kick = new Set();
     for (const c of failed) {
@@ -394,13 +445,13 @@ function* generateTimetable(st, opts = {}) {
     failed = [];
     tries = new Map();
   }
-  if (best && best.n > Object.keys(g.pos).length) {
+  if (best && best.n > Object.keys(g.pos).length - g.idleDays().length / 100) {
     for (const id of Object.keys(g.pos)) g.remove(id);
     for (const [id, p] of Object.entries(best.pos)) g.place(g.cardById.get(id), p.d, p.s, p.locked);
   }
   pairUp(g);
   const unplaced = g.cards.filter(c => !g.pos[c.id]);
-  return { placements: g.export(), placed: Object.keys(g.pos).length, total, unplaced, iterations: it };
+  return { placements: g.export(), placed: Object.keys(g.pos).length, total, unplaced, idle: g.idleDays(), iterations: it };
 }
 
 /* Jalankan penjana secara berpotongan (tidak membekukan UI). Pulangkan { cancel } */
@@ -458,8 +509,9 @@ function runGenerator(st, opts, onProgress, onDone) {
     while (Date.now() - t0 < 40) {
       const r = gen.next();
       if (r.done) {
-        if (!best || r.value.placed > best.placed) best = r.value;
-        if (best.placed === best.total || left-- <= 0) { onDone(best); return; }
+        const val = x => x.placed - x.idle.length / 100;
+        if (!best || val(r.value) > val(best)) best = r.value;
+        if (val(best) === best.total || left-- <= 0) { onDone(best); return; }
         gen = generateTimetable(st, opts);
         break;
       }
