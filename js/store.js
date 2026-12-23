@@ -1,7 +1,7 @@
 'use strict';
 /* Model data, data JADUAL B 2027, Store (localStorage) */
 const STORE_KEY = 'jadualSK.v1';
-const SEED_VERSION = 17; // naikkan bila data asal (buildSeedState) berubah
+const SEED_VERSION = 18; // naikkan bila data asal (buildSeedState) berubah
 
 function uid(p) { return (p || 'id') + '_' + Math.random().toString(36).slice(2, 9); }
 
@@ -223,13 +223,12 @@ function buildSeedState() {
       const tids = who.split('+').map(T);
       // Peraturan Cg Chin: BM, BI, SN gabung 2 waktu sehari (baki 1 waktu hari lain); BM T2-3 (11) satu blok 3
       const pw = calcPeriods(st, groupOf(y), sub);
-      // PSV, SEJ, RBT diutamakan 2 waktu bersambung supaya guru tidak masuk kelas terlalu kerap; PJ/PK kekal 1 waktu (pengguna)
+      // PSV (16 Dis), SEJ, RBT (22 Dis): Cg Chin - mesti 2 waktu bersambung, tidak boleh diasingkan; PJ/PK kekal 1 waktu (pengguna)
       // MT: blok 2 + baki tunggal, boleh bercantum hingga 3 sehari (T2-6: 2+2+2 / 3+2+1 / 3+3 / 2+2+1+1; T1: 2+2+2+1 / 3+2+2 / 3+3+1)
-      const pair = ['SEJ', 'RBT'].includes(sub) && pw === 2; // cuba 2 bersambung (skor), pecah 1+1 (hari berlainan) jika perlu
       const blocks = ['BM', 'BI', 'SN', 'MT'].includes(sub) && pw > 1
         ? (pw === 11 ? [3, 2, 2, 2, 2] : sub === 'MT' && pw === 6 ? [2, 2, 1, 1]
           : [...Array(Math.floor(pw / 2)).fill(2), ...(pw % 2 ? [1] : [])]) : undefined;
-      addLesson(sub, [cid], tids, sub === 'PSV' && pw === 2 ? { blocks: [2] } : pair ? { dayCap: 2, pairPref: true } : blocks && { blocks, splitOk: sub === 'BM' || sub === 'BI', ...(sub === 'MT' && { dayCap: 3 }) }); // BM/BI: baki 1 waktu boleh hari sama (cth selepas rehat)
+      addLesson(sub, [cid], tids, ['PSV', 'SEJ', 'RBT'].includes(sub) && pw === 2 ? { blocks: [2] } : blocks && { blocks, splitOk: sub === 'BM' || sub === 'BI', ...(sub === 'MT' && { dayCap: 3 }) }); // BM/BI: baki 1 waktu boleh hari sama (cth selepas rehat)
       if (sub === 'PJ') addLesson('PK', [cid], tids); // guru PJ juga mengajar PK (PJPK)
     });
     if (y === 1) {
@@ -349,7 +348,7 @@ const Store = {
       const raw = localStorage.getItem(STORE_KEY);
       this.state = raw ? migrate(JSON.parse(raw)) : buildSeedState();
       if ((this.state.seedVersion || 1) < SEED_VERSION &&
-          confirm('Data asal JADUAL B 2027 telah dikemas kini (Cg Chin 19 Dis: subjek sehari maksimum 6 bagi Tahap 1 dan 7 bagi Tahap 2. Cg Chin 17 Dis: guru PJ 1G ditukar ke Cg Affiq, 4G ke Cg Haadi; guru KAR sentiasa guru sebelum rehat, maks 3 kali seminggu. Cg Chin 16 Dis: guru maksimum 8 waktu sehari; PSV 2 waktu bersambung; PJ sebelum rehat - Tahun 1 waktu 1-3, Tahun 2-6 hingga waktu ke-4 (9:40), maks 7 kelas serentak; guru KAR maks 3 kali seminggu; Tasmik Isnin T1&4 / Selasa T2&5 / Khamis T3&6 dengan guru Tasmik 4B, 3C, 6B ditukar).\n\nMuat data baharu? Jadual & relief dalam pelayar ini akan diganti. Pilih Cancel untuk kekalkan data anda.')) {
+          confirm('Data asal JADUAL B 2027 telah dikemas kini (Cg Chin 22 Dis: Sejarah dan RBT mesti 2 waktu bersambung. Cg Chin 19 Dis: subjek sehari maksimum 6 bagi Tahap 1 dan 7 bagi Tahap 2. Cg Chin 17 Dis: guru PJ 1G ditukar ke Cg Affiq, 4G ke Cg Haadi; guru KAR sentiasa guru sebelum rehat, maks 3 kali seminggu. Cg Chin 16 Dis: guru maksimum 8 waktu sehari; PSV 2 waktu bersambung; PJ sebelum rehat - Tahun 1 waktu 1-3, Tahun 2-6 hingga waktu ke-4 (9:40), maks 7 kelas serentak; guru KAR maks 3 kali seminggu; Tasmik Isnin T1&4 / Selasa T2&5 / Khamis T3&6 dengan guru Tasmik 4B, 3C, 6B ditukar).\n\nMuat data baharu? Jadual & relief dalam pelayar ini akan diganti. Pilih Cancel untuk kekalkan data anda.')) {
         this.state = buildSeedState();
         this.save();
       } else if ((this.state.seedVersion || 1) < SEED_VERSION) {
