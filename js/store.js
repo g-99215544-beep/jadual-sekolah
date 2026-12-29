@@ -1,7 +1,7 @@
 'use strict';
 /* Model data, data JADUAL B 2027, Store (localStorage) */
 const STORE_KEY = 'jadualSK.v1';
-const SEED_VERSION = 20; // naikkan bila data asal (buildSeedState) berubah
+const SEED_VERSION = 21; // naikkan bila data asal (buildSeedState) berubah
 
 function uid(p) { return (p || 'id') + '_' + Math.random().toString(36).slice(2, 9); }
 
@@ -135,7 +135,7 @@ const PAI_2027 = `
 2G|IZZATI+AINA|IZZATI|IZZATI|IZZATI|
 3B|AFIEYFAH+AMMAR|AFIEYFAH|AFIEYFAH|AFIEYFAH|HIDAYAH
 3C|AINA+IZZATI|AINA|AINA|AINA|NURFATIN
-3G|RADHIAH|RADHIAH|RADHIAH|RADHIAH+NURFATIN|
+3G|RADHIAH|RADHIAH|RADHIAH|RADHIAH|
 4B|AINA+RADHIAH|AINA|AINA|NABIL+AFIEYFAH|NABIL
 4C|AMMAR|AMMAR|AMMAR|AMMAR|HIDAYAH
 4G|IZZATI+AFIEYFAH|IZZATI|IZZATI|IZZATI|
@@ -146,6 +146,7 @@ const PAI_2027 = `
 6C|NABIL+IZZATI|NABIL|NABIL|NABIL+IZZATI|NABIL
 6G|AMMAR|AMMAR|AMMAR|AMMAR|`;
 // Tasmik 16 Dis (cadangan kepada Cg Chin, tiada guru bertindih): 4B Nabil+Afieyfah, 3C Aina, 6B Hidayah
+// Cg Chin 29 Dis (semakan Cg Muhaizam): Nurfatin Tasmik 1B & 5G sahaja, dikeluarkan daripada Tasmik Tahun 3 (29 waktu)
 // Hari Tasmik ikut tahun (0 = Isnin): T1 & T4 Isnin, T2 & T5 Selasa, T3 & T6 Khamis
 const TASMIK_DAY_2027 = { 1: 0, 4: 0, 2: 1, 5: 1, 3: 3, 6: 3 }; // Cg Chin 16 Dis: Isnin T1&4, Selasa T2&5, Khamis T3&6
 
@@ -366,7 +367,7 @@ const Store = {
       const raw = localStorage.getItem(STORE_KEY);
       this.state = raw ? migrate(JSON.parse(raw)) : buildSeedState();
       if ((this.state.seedVersion || 1) < SEED_VERSION &&
-          confirm('Data asal JADUAL B 2027 telah dikemas kini (Cg Chin 29 Dis: waktu Pendidikan Islam prasekolah bagi Radhiah dan Nurfatin, PPKI bagi Nabil, dikunci pada masa tetap. Cg Chin 23 Dis: guru ada rehat sekurang-kurangnya 30 minit selepas paling lama 2 jam 30 minit, dan ada kelas setiap hari. Cg Chin 22 Dis: Sejarah dan RBT mesti 2 waktu bersambung. Cg Chin 19 Dis: subjek sehari maksimum 6 bagi Tahap 1 dan 7 bagi Tahap 2. Cg Chin 17 Dis: guru PJ 1G ditukar ke Cg Affiq, 4G ke Cg Haadi; guru KAR sentiasa guru sebelum rehat, maks 3 kali seminggu. Cg Chin 16 Dis: guru maksimum 8 waktu sehari; PSV 2 waktu bersambung; PJ sebelum rehat - Tahun 1 waktu 1-3, Tahun 2-6 hingga waktu ke-4 (9:40), maks 7 kelas serentak; guru KAR maks 3 kali seminggu; Tasmik Isnin T1&4 / Selasa T2&5 / Khamis T3&6 dengan guru Tasmik 4B, 3C, 6B ditukar).\n\nMuat data baharu? Jadual & relief dalam pelayar ini akan diganti. Pilih Cancel untuk kekalkan data anda.')) {
+          confirm('Data asal JADUAL B 2027 telah dikemas kini (Cg Chin 29 Dis: Nurfatin tidak lagi mengajar Tasmik Tahun 3; waktu Pendidikan Islam prasekolah bagi Radhiah dan Nurfatin, PPKI bagi Nabil, dikunci pada masa tetap. Cg Chin 23 Dis: guru ada rehat sekurang-kurangnya 30 minit selepas paling lama 2 jam 30 minit, dan ada kelas setiap hari. Cg Chin 22 Dis: Sejarah dan RBT mesti 2 waktu bersambung. Cg Chin 19 Dis: subjek sehari maksimum 6 bagi Tahap 1 dan 7 bagi Tahap 2. Cg Chin 17 Dis: guru PJ 1G ditukar ke Cg Affiq, 4G ke Cg Haadi; guru KAR sentiasa guru sebelum rehat, maks 3 kali seminggu. Cg Chin 16 Dis: guru maksimum 8 waktu sehari; PSV 2 waktu bersambung; PJ sebelum rehat - Tahun 1 waktu 1-3, Tahun 2-6 hingga waktu ke-4 (9:40), maks 7 kelas serentak; guru KAR maks 3 kali seminggu; Tasmik Isnin T1&4 / Selasa T2&5 / Khamis T3&6 dengan guru Tasmik 4B, 3C, 6B ditukar).\n\nMuat data baharu? Jadual & relief dalam pelayar ini akan diganti. Pilih Cancel untuk kekalkan data anda.')) {
         this.state = buildSeedState();
         this.save();
       } else if ((this.state.seedVersion || 1) < SEED_VERSION) {
