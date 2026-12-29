@@ -87,7 +87,7 @@ class Grid {
   spanOf(card, s) {
     const k = card.id + '|' + s;
     if (!this.span.has(k)) {
-      const sl = this.gslots.get(card.classIds[0]);
+      const sl = this.gslots.get(card.classIds[0]) || this.st.slots; // tanpa kelas (PI pra/PPKI): slot rujukan
       const a = sl && sl[s], b = sl && sl[s + card.len - 1];
       this.span.set(k, a && b ? [toMin(a.start), toMin(b.end)] : null);
     }

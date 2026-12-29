@@ -265,8 +265,8 @@ ACTS.delClass = el => {
   if (!confirm('Padam kelas ini? Ia dikeluarkan daripada semua pelajaran.')) return;
   Store.commit(st => {
     st.classes = st.classes.filter(x => x.id !== el.dataset.id);
+    st.lessons = st.lessons.filter(l => l.classIds.join() !== el.dataset.id); // pelajaran tanpa kelas (PI pra/PPKI) kekal
     st.lessons.forEach(l => { l.classIds = l.classIds.filter(x => x !== el.dataset.id); });
-    st.lessons = st.lessons.filter(l => l.classIds.length);
   });
 };
 
@@ -274,7 +274,7 @@ ACTS.delClass = el => {
 let LESSON_MODE = 'matrix';
 VIEWS.lessons = () => {
   const st = S();
-  const subs = st.subjects.filter(s => st.lessons.some(l => l.subjectId === s.id));
+  const subs = st.subjects.filter(s => st.lessons.some(l => l.subjectId === s.id && l.classIds.length));
   let body;
   if (LESSON_MODE === 'matrix') {
     body = `<div class="scroll"><table class="t matrix"><tr><th>Kelas</th>${subs.map(s => `<th style="background:${s.color}">${esc(s.code)}</th>`).join('')}<th class="num">Jumlah</th></tr>
@@ -323,7 +323,7 @@ ACTS.saveLesson = el => {
     maxPerDay: $('#l-max').value ? Number($('#l-max').value) : null,
     classIds: $$('.l-cls:checked').map(x => x.value), teacherIds: $$('.l-t:checked').map(x => x.value),
   };
-  if (!data.classIds.length) return toast('Pilih sekurang-kurangnya satu kelas', 'err');
+  if (!data.classIds.length && lesson(el.dataset.id)?.classIds.length !== 0) return toast('Pilih sekurang-kurangnya satu kelas', 'err');
   if (!(data.perWeek > 0)) return toast('Waktu seminggu mesti lebih daripada 0', 'err');
   if (data.doubles * 2 > data.perWeek) return toast('Blok berganda melebihi waktu seminggu', 'err');
   Store.commit(st => {

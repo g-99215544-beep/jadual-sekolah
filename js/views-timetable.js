@@ -179,7 +179,7 @@ function masterGrid(kind) {
       const x = at[d + '-' + s];
       if (!x) return '<td></td>';
       const sb = subj(x.c.subjectId) || { code: '?', color: '#ddd' };
-      const txt = kind === 'teacher' ? classNames(x.c.classIds).replace('Semua kelas', 'PH').replace(' ', '') : sb.code;
+      const txt = kind === 'teacher' ? classNames(x.c.classIds).replace('Semua kelas', 'PH').replace(' ', '') || sb.code : sb.code;
       return `<td title="${esc(sb.code + ' ' + classNames(x.c.classIds))}"><div style="background:${sb.color}">${esc(txt)}</div></td>`;
     }).join('')).join('');
     const label = kind === 'teacher' ? e.short : e.name;

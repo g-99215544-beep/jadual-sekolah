@@ -1,7 +1,7 @@
 'use strict';
 /* Model data, data JADUAL B 2027, Store (localStorage) */
 const STORE_KEY = 'jadualSK.v1';
-const SEED_VERSION = 19; // naikkan bila data asal (buildSeedState) berubah
+const SEED_VERSION = 20; // naikkan bila data asal (buildSeedState) berubah
 
 function uid(p) { return (p || 'id') + '_' + Math.random().toString(36).slice(2, 9); }
 
@@ -42,6 +42,8 @@ const SUBJECTS_2027 = [
   ['MS', '1M1S', '1 Murid 1 Sukan', '#a7f3d0'],
   ['KOKO', 'KOKO', 'Kokurikulum', '#fde68a'],
   ['YS', 'YASIN', 'Bacaan Yasin', '#e9d5ff'],
+  ['PRA', 'PI PRA', 'Pendidikan Islam Prasekolah', '#c4b5fd'],
+  ['PPKI', 'PI PPKI', 'Pendidikan Islam PPKI', '#c4b5fd'],
 ];
 
 // Peraturan subjek: days = indeks hari dibenarkan (0 = Isnin), endBy = mesti tamat sebelum/pada masa ini, last = mesti waktu akhir hari itu
@@ -149,6 +151,14 @@ const TASMIK_DAY_2027 = { 1: 0, 4: 0, 2: 1, 5: 1, 3: 3, 6: 3 }; // Cg Chin 16 Di
 
 // Guru Pendidikan Moral (kumpulan gabung 3 kelas) mengikut tahun
 const PM_2027 = { 1: 'MAGA', 2: 'MUHAIZAM', 3: 'MUHAIZAM', 4: 'PAMELA', 5: 'MAHATHIR', 6: 'SANGARA' };
+
+// Cg Chin 29 Dis (permintaan Cg Muhaizam): PI prasekolah & PPKI, masa tetap. Tiada kelas dalam sistem, jadi pelajaran tanpa kelas yang dikunci pada guru.
+// [guru, subjek, [[hari (0 = Isnin), slot mula (0 = 7:40), bil. waktu], ...]] - blok panjang dahulu (ikut susunan lessonBlocks)
+const PI_LUAR_2027 = [
+  ['RADHIAH', 'PRA', [[0, 1, 2], [2, 2, 2]]], // Isnin 8:10-9:10, Rabu 8:40-9:40
+  ['NURFATIN', 'PRA', [[2, 2, 2], [4, 0, 2]]], // Rabu 8:40-9:40, Jumaat 7:40-8:40
+  ['NABIL', 'PPKI', [[1, 0, 2], [2, 2, 2], [4, 1, 1]]], // Selasa 7:40-8:40, Rabu 8:40-9:40, Jumaat 8:10-8:40
+];
 
 function defaultState() {
   const curriculum = {};
@@ -266,6 +276,12 @@ function buildSeedState() {
   // Koko: Rabu jam terakhir (13:10-14:10), Tahun 4-6
   const koko = addLesson('KOKO', st.classes.filter(c => c.groupId === 'g46').map(c => c.id), [], { doubles: 1 });
   st.placements[koko.id + '#0'] = { d: 2, s: 11, locked: true, len: 2 };
+  for (const [who, subjectId, times] of PI_LUAR_2027) {
+    const blocks = times.map(t => t[2]);
+    const l = { id: uid('l'), subjectId, classIds: [], teacherIds: [T(who)], perWeek: blocks.reduce((a, b) => a + b, 0), doubles: 0, maxPerDay: null, blocks };
+    st.lessons.push(l);
+    times.forEach(([d, s, len], k) => { st.placements[l.id + '#' + k] = { d, s, locked: true, len }; });
+  }
   return st;
 }
 
@@ -350,7 +366,7 @@ const Store = {
       const raw = localStorage.getItem(STORE_KEY);
       this.state = raw ? migrate(JSON.parse(raw)) : buildSeedState();
       if ((this.state.seedVersion || 1) < SEED_VERSION &&
-          confirm('Data asal JADUAL B 2027 telah dikemas kini (Cg Chin 23 Dis: guru ada rehat sekurang-kurangnya 30 minit selepas paling lama 2 jam 30 minit, dan ada kelas setiap hari. Cg Chin 22 Dis: Sejarah dan RBT mesti 2 waktu bersambung. Cg Chin 19 Dis: subjek sehari maksimum 6 bagi Tahap 1 dan 7 bagi Tahap 2. Cg Chin 17 Dis: guru PJ 1G ditukar ke Cg Affiq, 4G ke Cg Haadi; guru KAR sentiasa guru sebelum rehat, maks 3 kali seminggu. Cg Chin 16 Dis: guru maksimum 8 waktu sehari; PSV 2 waktu bersambung; PJ sebelum rehat - Tahun 1 waktu 1-3, Tahun 2-6 hingga waktu ke-4 (9:40), maks 7 kelas serentak; guru KAR maks 3 kali seminggu; Tasmik Isnin T1&4 / Selasa T2&5 / Khamis T3&6 dengan guru Tasmik 4B, 3C, 6B ditukar).\n\nMuat data baharu? Jadual & relief dalam pelayar ini akan diganti. Pilih Cancel untuk kekalkan data anda.')) {
+          confirm('Data asal JADUAL B 2027 telah dikemas kini (Cg Chin 29 Dis: waktu Pendidikan Islam prasekolah bagi Radhiah dan Nurfatin, PPKI bagi Nabil, dikunci pada masa tetap. Cg Chin 23 Dis: guru ada rehat sekurang-kurangnya 30 minit selepas paling lama 2 jam 30 minit, dan ada kelas setiap hari. Cg Chin 22 Dis: Sejarah dan RBT mesti 2 waktu bersambung. Cg Chin 19 Dis: subjek sehari maksimum 6 bagi Tahap 1 dan 7 bagi Tahap 2. Cg Chin 17 Dis: guru PJ 1G ditukar ke Cg Affiq, 4G ke Cg Haadi; guru KAR sentiasa guru sebelum rehat, maks 3 kali seminggu. Cg Chin 16 Dis: guru maksimum 8 waktu sehari; PSV 2 waktu bersambung; PJ sebelum rehat - Tahun 1 waktu 1-3, Tahun 2-6 hingga waktu ke-4 (9:40), maks 7 kelas serentak; guru KAR maks 3 kali seminggu; Tasmik Isnin T1&4 / Selasa T2&5 / Khamis T3&6 dengan guru Tasmik 4B, 3C, 6B ditukar).\n\nMuat data baharu? Jadual & relief dalam pelayar ini akan diganti. Pilih Cancel untuk kekalkan data anda.')) {
         this.state = buildSeedState();
         this.save();
       } else if ((this.state.seedVersion || 1) < SEED_VERSION) {
