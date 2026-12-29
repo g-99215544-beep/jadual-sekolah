@@ -5,7 +5,7 @@ Klik dua kali **Buka-Jadual.bat**. Pelayar akan buka http://localhost:8765. Jang
 Perlu Python dipasang. Jangan buka `index.html` terus (file://).
 
 ## Data awal
-App dimuatkan dengan data **JADUAL B 2027** (37 guru, 18 kelas 1B–6G) dan bilangan waktu helaian **38 minggu**.
+App dimuatkan dengan data **JADUAL B 2027** (37 guru, 18 kelas 1B–6G) dan bilangan waktu helaian **38 minggu**. Jadual semasa sekolah (`js/jadual-semasa.js`) dimuat sekali.
 Butiran dan andaian: lihat `KEPERLUAN-2027.md`.
 
 ## Aliran kerja
