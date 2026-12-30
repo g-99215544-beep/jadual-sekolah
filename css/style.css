@@ -35,6 +35,8 @@ input[type=text], input[type=number], input[type=time], input[type=date], input[
 input[type=number] { width: 70px; }
 label.chk { display: inline-flex; gap: 4px; align-items: center; margin: 2px 8px 2px 0; }
 label.chk.rule { display: flex; margin: 6px 0; }
+.rules summary { cursor: pointer; font-size: 15px; }
+.rules[open] summary { margin-bottom: 10px; }
 .slots { display: flex; flex-wrap: wrap; max-width: 560px; }
 
 table.t { border-collapse: collapse; width: 100%; background: #fff; }
@@ -136,6 +138,12 @@ table.tt.vert td.rehat { height: 22px; }
   .page { page-break-after: always; }
   .page:last-child { page-break-after: auto; }
   .page h2 { margin: 0 0 4px; font-size: 16px; }
+  table.slip { font-size: 17px; width: calc(100% - 4px); }
+  table.slip th, table.slip td { padding: 10px 12px; border-color: #64748b; vertical-align: middle; }
+  table.slip td:first-child { white-space: nowrap; font-weight: 600; }
+  table.slip th:last-child { width: 150px; }
+  table.slip tr { break-inside: avoid; }
+  table.slip tr.band td { background: #e8eef7; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   table.tt { width: 100% !important; }
   table.tt td.cell { height: 52px; width: auto; }
   .card { cursor: default; -webkit-print-color-adjust: exact; print-color-adjust: exact; }

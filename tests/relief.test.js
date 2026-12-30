@@ -32,6 +32,21 @@ for (let d = 0; d < 5; d++) for (const t of st.teachers) {
 console.log({ filled, none, covered, pairs, samePair });
 assert(none === 0);
 
+// Kurang kelas hari itu didahulukan, walaupun guru itu sudah banyak relief bulan ini; untick = tidak lagi
+const lightDay = () => {
+  setup(0, [{ tid: 't_IZZANY' }]);
+  const n = X.reliefNeeds(dates[0])[0], ok = X.reliefCandidates(dates[0], n).filter(c => !c.bad.length);
+  const min = Math.min(...ok.map(c => c.teach)), pick = ok.find(c => c.teach === min);
+  assert(ok.some(c => c.teach > min));
+  st.relief['2027-01-04'] = { absents: [], assign: Object.fromEntries([1, 2, 3, 4, 5, 6].map(i => ['x|' + i, pick.t.id])) };
+  return [n, min];
+};
+const [nl, min] = lightDay(), top = () => X.reliefCandidates(dates[0], nl).filter(c => !c.bad.length);
+assert.equal(top()[0].teach, min);
+top().forEach((c, i, a) => assert(!i || a[i - 1].teach <= c.teach));
+st.relief[dates[0]].off = { light: true };
+assert(top().some((c, i, a) => i && a[i - 1].teach > c.teach));
+
 // Untick: peraturan wajib tidak lagi menghalang
 const n0 = (setup(0, [{ tid: 't_IZZANY' }]), X.reliefNeeds(dates[0])[0]);
 assert(X.reliefCandidates(dates[0], n0).filter(c => PENTADBIR.includes(c.t.id)).every(c => c.bad.includes('GB/PK')));

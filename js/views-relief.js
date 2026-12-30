@@ -1,6 +1,7 @@
 'use strict';
 /* Relief (guru ganti) */
 let RELIEF_DATE = null;
+let RULES_OPEN = false; // kekalkan dropdown peraturan terbuka selepas paparan dilukis semula
 
 /* Peraturan relief: [kod, wajib?, teks]. Semua aktif secara lalai; yang di-untick disimpan ikut tarikh (rec.off)
    supaya kelonggaran hari kritikal tidak terbawa ke hari lain. Guru tiada / sedang mengajar / tidak boleh waktu itu sentiasa ditolak. */
@@ -12,8 +13,9 @@ const RELIEF_RULES = [
   ['co', 0, () => 'Kelas berpasukan: guru yang masih ada teruskan, tiada guru ganti'],
   ['pai', 0, () => 'PI, Tasmik dan Bahasa Arab: utamakan guru PAI'],
   ['block', 0, () => 'Waktu bersambung: utamakan guru ganti yang sama'],
+  ['light', 0, () => 'Utamakan guru paling kurang kelas hari itu (relief dikira)'],
   ['known', 0, () => 'Utamakan guru opsyen sama atau yang mengajar kelas itu'],
-  ['fair', 0, () => 'Utamakan guru paling sedikit relief bulan ini dan paling ringan hari itu'],
+  ['fair', 0, () => 'Utamakan guru paling sedikit relief bulan ini'],
 ];
 const RELIEF_PENTADBIR = ['t_MAHATHIR', 't_MUHAIZAM', 't_SHARIMAH', 't_SANGARA']; // GB & 3 PK
 const RELIEF_PAI = ['PI', 'TS', 'BAH', 'PRA', 'PPKI'];
@@ -110,9 +112,10 @@ function reliefCandidates(date, need) {
       if (on('pent') && RELIEF_PENTADBIR.includes(t.id)) bad.push('GB/PK');
       const knows = st.lessons.some(l => l.teacherIds.includes(t.id) && l.classIds.some(c => need.card.classIds.includes(c)));
       const same = t.subjects.includes(need.card.subjectId);
-      const score = (on('fair') ? (monthCount[t.id] || 0) * 3 + teach + (dayRelief[t.id] || 0) * 4 : 0)
+      // turutan: guru sama waktu bersambung > guru PAI > kurang kelas hari itu > relief bulan ini / kenal kelas
+      const score = (on('light') ? teach * 100 : 0) + (on('fair') ? (monthCount[t.id] || 0) * 3 + (dayRelief[t.id] || 0) * 4 : 0)
         - (on('known') ? (knows ? 3 : 0) + (same ? 2 : 0) : 0)
-        - (on('pai') && needPai && isPai(t) ? 30 : 0) - (on('block') && beside.has(t.id) ? 60 : 0);
+        - (on('pai') && needPai && isPai(t) ? 1000 : 0) - (on('block') && beside.has(t.id) ? 2000 : 0);
       return { t, bad, score, month: monthCount[t.id] || 0, teach, knows, same };
     }).sort((x, y) => (x.bad.length > 0) - (y.bad.length > 0) || x.score - y.score);
 }
@@ -172,6 +175,7 @@ VIEWS.relief = () => {
   let body = '';
   if (rec && rec.absents.length) {
     const needs = reliefNeeds(date), perlu = needs.filter(n => !n.covered.length);
+    const nOff = RELIEF_RULES.filter(x => !ruleOn(rec, x[0])).length;
     const tick = ([k, , txt]) => `<label class="chk rule"><input type="checkbox" ${ruleOn(rec, k) ? 'checked' : ''} data-chg="relRule" data-k="${k}"> ${esc(txt())}</label>`;
     body = `<h2>Guru tidak hadir</h2><table class="t"><tr><th>Guru</th><th>Sebab</th><th>Masa tiada</th><th></th></tr>
       ${rec.absents.map((a, i) => `<tr><td>${esc(teacher(a.tid)?.short)}</td>
@@ -180,10 +184,11 @@ VIEWS.relief = () => {
           ${a.slots ? `<div class="slots">${st.slots.map((x, s) => `<label class="chk"><input type="checkbox" ${a.slots.includes(s) ? 'checked' : ''} data-chg="relSlot" data-i="${i}" data-s="${s}"> ${x.start}-${x.end}</label>`).join('')}</div>
           ${a.slots.length ? '' : '<span class="warn">Tick masa guru ini tiada.</span>'}` : ''}</td>
         <td><button class="btn sm bad" data-act="relDel" data-i="${i}">Buang</button></td></tr>`).join('')}</table>
-      <h2>Peraturan relief <span class="muted" style="font-weight:400">· untuk ${dateLabel(date)} sahaja</span></h2>
-      <div class="box"><b>Wajib</b> <span class="muted">(untick jika guru tidak mencukupi)</span>${RELIEF_RULES.filter(x => x[1]).map(tick).join('')}
+      <details class="box rules" ${RULES_OPEN ? 'open' : ''} ontoggle="RULES_OPEN = this.open">
+        <summary><b>Peraturan relief</b> <span class="muted">· untuk ${dateLabel(date)} sahaja</span>${nOff ? ` <span class="warn">· ${nOff} dimatikan</span>` : ''}</summary>
+        <b>Wajib</b> <span class="muted">(untick jika guru tidak mencukupi)</span>${RELIEF_RULES.filter(x => x[1]).map(tick).join('')}
         <b>Keutamaan</b>${RELIEF_RULES.filter(x => !x[1]).map(tick).join('')}
-        <span class="muted">Guru yang tidak hadir atau sedang mengajar tidak akan dipilih. Selepas tukar tick, tekan "Kosongkan agihan" dan "Agih automatik" untuk agih semula.</span></div>
+        <span class="muted">Guru yang tidak hadir atau sedang mengajar tidak akan dipilih. Selepas tukar tick, tekan "Kosongkan agihan" dan "Agih automatik" untuk agih semula.</span></details>
       <h2>Agihan guru ganti (${perlu.filter(n => rec.assign[n.key]).length}/${perlu.length})</h2>
       <div class="row"><button class="btn go" data-act="relAuto">Agih automatik</button><button class="btn" data-act="relClear">Kosongkan agihan</button>
         <button class="btn" data-act="relWA">Salin teks WhatsApp</button><button class="btn" data-act="relPrint">Cetak slip</button></div>
@@ -226,6 +231,7 @@ ACTS.relAdd = () => {
   Store.commit(() => {
     const rec = reliefRec(RELIEF_DATE, true);
     if (!rec.absents.some(a => a.tid === tid)) rec.absents.push({ tid, reason: $('#rel-r').value.trim(), slots: null });
+    pruneAssign();
   });
 };
 CHG.relReason = el => Store.commit(() => { reliefRec(RELIEF_DATE).absents[el.dataset.i].reason = el.value; });
@@ -244,8 +250,11 @@ ACTS.relDel = el => Store.commit(() => { reliefRec(RELIEF_DATE).absents.splice(N
 CHG.relAssign = el => Store.commit(() => { const r = reliefRec(RELIEF_DATE); if (el.value) r.assign[el.dataset.k] = el.value; else delete r.assign[el.dataset.k]; });
 CHG.relNote = el => Store.commit(() => { reliefRec(RELIEF_DATE).note = el.value; });
 function pruneAssign() {
-  const rec = reliefRec(RELIEF_DATE), keys = new Set(reliefNeeds(RELIEF_DATE).filter(n => !n.covered.length).map(n => n.key));
-  for (const k of Object.keys(rec.assign)) if (!keys.has(k)) delete rec.assign[k];
+  const rec = reliefRec(RELIEF_DATE), needs = new Map(reliefNeeds(RELIEF_DATE).filter(n => !n.covered.length).map(n => [n.key, n]));
+  for (const [k, tid] of Object.entries(rec.assign)) {
+    const n = needs.get(k);
+    if (!n || absentAt(rec, tid, n.from, n.to)) delete rec.assign[k]; // guru ganti sendiri tidak hadir
+  }
 }
 ACTS.relAuto = () => {
   let r;
@@ -255,17 +264,20 @@ ACTS.relAuto = () => {
 };
 ACTS.relClear = () => Store.commit(() => { reliefRec(RELIEF_DATE).assign = {}; });
 ACTS.relWA = () => {
+  Store.commit(pruneAssign);
   const txt = reliefText(RELIEF_DATE);
   navigator.clipboard.writeText(txt).then(() => toast('Teks disalin. Tampal dalam WhatsApp / Telegram.', 'ok'))
     .catch(() => openModal('Teks relief', `<textarea style="width:100%;height:300px">${esc(txt)}</textarea>`));
 };
 ACTS.relPrint = () => {
+  Store.commit(pruneAssign);
   const st = S(), rec = reliefRec(RELIEF_DATE);
-  const rows = reliefNeeds(RELIEF_DATE).map(n => `<tr><td>${needLabel(n)}</td><td>${esc(classNames(n.card.classIds))}</td><td>${esc(subj(n.card.subjectId)?.code)}</td>
-    <td>${esc(n.absent.map(t => teacher(t)?.short).join(', '))}</td><td><b>${esc(n.covered.length ? teacherShorts(n.covered) + ' (teruskan)' : teacher(rec.assign[n.key])?.name || '')}</b></td><td style="width:90px"></td></tr>`).join('');
+  let from = null, band = 1; // jalur warna berselang ikut masa mula
+  const rows = reliefNeeds(RELIEF_DATE).map(n => `<tr class="${n.from !== from && (from = n.from, band ^= 1), band ? 'band' : ''}"><td>${needLabel(n)}</td><td>${esc(classNames(n.card.classIds))}</td><td>${esc(subj(n.card.subjectId)?.code)}</td>
+    <td>${esc(n.absent.map(t => teacher(t)?.short).join(', '))}</td><td><b>${esc(n.covered.length ? teacherShorts(n.covered) + ' (teruskan)' : teacher(rec.assign[n.key])?.name || '')}</b></td><td></td></tr>`).join('');
   printPages(`<div class="page"><h2>Jadual Guru Ganti (Relief)</h2><div>${esc(st.school.name)} · ${dateLabel(RELIEF_DATE)}</div>
     <p>Guru tidak hadir: ${rec.absents.map(a => esc(teacher(a.tid)?.name) + (absNote(a) ? ' (' + esc(absNote(a)) + ')' : '')).join('; ')}</p>
-    <table class="t"><tr><th>Masa</th><th>Kelas</th><th>Subjek</th><th>Guru asal</th><th>Guru ganti</th><th>Tandatangan</th></tr>${rows}</table>
+    <table class="t slip"><thead><tr><th>Masa</th><th>Kelas</th><th>Subjek</th><th>Guru asal</th><th>Guru ganti</th><th>Tandatangan</th></tr></thead><tbody>${rows}</tbody></table>
     ${rec.note ? `<p>${esc(rec.note)}</p>` : ''}</div>`);
 };
 ACTS.relCSV = () => {
