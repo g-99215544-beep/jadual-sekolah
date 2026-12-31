@@ -1,7 +1,7 @@
 'use strict';
 /* Model data, data JADUAL B 2027, Store (localStorage) */
 const STORE_KEY = 'jadualSK.v1';
-const SEED_VERSION = 22; // naikkan bila data asal (buildSeedState) berubah
+const SEED_VERSION = 23; // naikkan bila data asal (buildSeedState) berubah
 
 function uid(p) { return (p || 'id') + '_' + Math.random().toString(36).slice(2, 9); }
 
@@ -157,7 +157,7 @@ const PM_2027 = { 1: 'MAGA', 2: 'MUHAIZAM', 3: 'MUHAIZAM', 4: 'PAMELA', 5: 'MAHA
 // [guru, subjek, [[hari (0 = Isnin), slot mula (0 = 7:40), bil. waktu], ...]] - blok panjang dahulu (ikut susunan lessonBlocks)
 const PI_LUAR_2027 = [
   ['RADHIAH', 'PRA', [[0, 1, 2], [2, 2, 2]]], // Isnin 8:10-9:10, Rabu 8:40-9:40
-  ['NURFATIN', 'PRA', [[2, 2, 2], [4, 0, 2]]], // Rabu 8:40-9:40, Jumaat 7:40-8:40
+  ['NURFATIN', 'PRA', [[2, 2, 2], [4, 6, 2]]], // Rabu 8:40-9:40, Jumaat 10:40-11:40 (permintaan Nurfatin 31 Dis: waktu 7-8, dahulu 7:40-8:40)
   ['NABIL', 'PPKI', [[1, 0, 2], [2, 2, 2], [4, 1, 1]]], // Selasa 7:40-8:40, Rabu 8:40-9:40, Jumaat 8:10-8:40
 ];
 
@@ -372,7 +372,7 @@ const Store = {
       const raw = localStorage.getItem(STORE_KEY);
       this.state = raw ? migrate(JSON.parse(raw)) : buildSeedState();
       if ((this.state.seedVersion || 1) < SEED_VERSION &&
-          confirm('Jadual terkini sekolah (30 Dis 2026) sudah tersedia.\n\nMuat jadual ini? Jadual & relief dalam pelayar ini akan diganti. Pilih Cancel untuk kekalkan data anda.')) {
+          confirm('Jadual terkini sekolah (31 Dis 2026) sudah tersedia.\n\nMuat jadual ini? Jadual & relief dalam pelayar ini akan diganti. Pilih Cancel untuk kekalkan data anda.')) {
         this.state = buildSeedState();
         this.save();
       } else if ((this.state.seedVersion || 1) < SEED_VERSION) {

@@ -1,5 +1,5 @@
 'use strict';
-/* Jadual semasa (30 Dis 2026, dihantar kepada Cg Chin). Dimuat oleh buildSeedState.
+/* Jadual semasa (31 Dis 2026: MT 5C Selasa 12:10 & SN 5C Rabu 9:40 ditukar supaya Cg Maga dapat rehat, dipersetujui Cg Chin). Dimuat oleh buildSeedState.
    'subjek|kelas': [[hari (0 = Isnin), slot mula], ...] ikut susunan kad pelajaran; kad berkunci ada dalam store.js.
    Bila jadual berubah: ganti fail ini dan naikkan SEED_VERSION. */
 const JADUAL_SEMASA = {
@@ -58,7 +58,7 @@ const JADUAL_SEMASA = {
   'MT|c4C': [[0,4],[1,9],[1,8],[2,7]],
   'MT|c4G': [[0,2],[2,4],[1,3],[2,3]],
   'MT|c5B': [[0,10],[3,0],[2,10],[4,0]],
-  'MT|c5C': [[2,4],[4,7],[0,11],[3,2]],
+  'MT|c5C': [[1,9],[4,7],[0,11],[3,2]],
   'MT|c5G': [[2,2],[4,0],[0,3],[3,0]],
   'MT|c6B': [[1,9],[3,7],[0,1],[4,1]],
   'MT|c6C': [[1,4],[3,2],[0,7],[4,3]],
@@ -163,7 +163,7 @@ const JADUAL_SEMASA = {
   'SN|c4C': [[1,2],[3,7]],
   'SN|c4G': [[1,9],[2,7]],
   'SN|c5B': [[2,2],[4,7]],
-  'SN|c5C': [[1,9],[3,0]],
+  'SN|c5C': [[2,4],[3,0]],
   'SN|c5G': [[1,9],[3,2]],
   'SN|c6B': [[1,4],[2,2]],
   'SN|c6C': [[1,7],[2,9]],
