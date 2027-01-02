@@ -89,7 +89,7 @@ function clashIds(st) { return new Set(auditPlacements(st).clashes.flat()); }
 function cardHtml(x, kind, clash, note) {
   const sb = subj(x.c.subjectId) || { code: '?', color: '#ddd' };
   const other = kind === 'class' ? teacherShorts(x.c.teacherIds) : classNames(x.c.classIds);
-  return `<div class="card ${TT.sel === x.c.id ? 'sel' : ''} ${clash ? 'clash' : ''}" style="background:${sb.color}" draggable="true" data-card="${x.c.id}" data-act="ttSel" title="${esc(sb.name + ' · ' + classNames(x.c.classIds) + ' · ' + teacherShorts(x.c.teacherIds))}">
+  return `<div class="card ${TT.sel === x.c.id ? 'sel' : ''} ${clash ? 'clash' : ''}" style="background:${sb.color}" draggable="${!JADUAL_DIKUNCI}" data-card="${x.c.id}" data-act="ttSel" title="${esc(sb.name + ' · ' + classNames(x.c.classIds) + ' · ' + teacherShorts(x.c.teacherIds))}">
     <div class="s">${esc(sb.code)}${x.c.label ? ` <span style="font-weight:400">${esc(x.c.label)}</span>` : ''}${x.p.locked ? ' <span class="lockico">🔒</span>' : ''}</div><div class="x">${esc(other)}</div>${note ? `<div class="note">${esc(note)}</div>` : ''}</div>`;
 }
 
@@ -210,7 +210,7 @@ VIEWS.tt = () => {
       body = `<p class="muted">${info}</p>${selBar()}<div class="scroll">${entityGrid(TT.mode, TT.id, true, isPhone())}</div>
         <div class="box unplaced"><b>Belum diletak (${mineUnplaced.length})</b><br>
         ${mineUnplaced.map(c => cardHtml({ c, p: { locked: false } }, TT.mode, false)).join('') || '<span class="muted">Tiada</span>'}</div>
-        <p class="muted">Klik kad untuk memilih, kemudian klik petak hijau untuk memindah (atau seret &amp; lepas). Petak kuning bertindih: anda akan ditanya sama ada kad lain dikeluarkan.</p>`;
+        ${JADUAL_DIKUNCI ? '' : '<p class="muted">Klik kad untuk memilih, kemudian klik petak hijau untuk memindah (atau seret &amp; lepas). Petak kuning bertindih: anda akan ditanya sama ada kad lain dikeluarkan.</p>'}`;
     }
   }
   return `<h1>Jadual Waktu</h1>
@@ -221,8 +221,8 @@ VIEWS.tt = () => {
     <button class="btn ${TT.mode === 'teacher' ? 'on' : ''}" data-act="ttMode" data-m="teacher">Guru</button>
     <button class="btn ${TT.mode === 'master' ? 'on' : ''}" data-act="ttMode" data-m="master">Induk</button>
     ${picker}
-    <button class="btn go" data-act="generate">⚡ Jana Automatik</button>
-    <button class="btn" data-act="clearTT">Kosongkan</button>
+    ${JADUAL_DIKUNCI ? '<b>🔒 Jadual dikunci</b>' : `<button class="btn go" data-act="generate">⚡ Jana Automatik</button>
+    <button class="btn" data-act="clearTT">Kosongkan</button>`}
   </div>${body}
   <div class="box"><b>Jadual Pembentukan Karakter</b> <span class="muted">· guru waktu sebelumnya mengambil slot, maksimum ${KAR_MAX} kali seminggu setiap guru (dikemas kini automatik)</span>
     <div class="scroll" style="margin-top:8px">${karakterTable(st)}</div></div>`;
@@ -303,6 +303,8 @@ ACTS.genRun = () => {
   });
 };
 ACTS.genCancel = () => { if (GEN_RUN) { GEN_RUN.cancel(); GEN_RUN = null; toast('Dibatalkan'); } closeModal(); };
+
+if (JADUAL_DIKUNCI) for (const k of ['generate', 'genRun', 'clearTT', 'ttSel', 'ttLock', 'ttUnplace']) ACTS[k] = () => toast('Jadual dikunci. Tidak boleh dijana atau diubah.', 'err');
 
 /* ---------- Cetak ---------- */
 function printPages(html) {
